@@ -92,7 +92,9 @@ Column {
             id: tagMenu
             LookMenuItem { enabled: false; text: qsTr("There are no tags yet"); visible: root.engine.tags.length < 2 }
             Repeater {
-                model: root.engine.tags.slice(1).map(one => one.name)
+                // As a text, which changes only with the names: new entries every second would swallow clicks.
+                readonly property string names: JSON.stringify(root.engine.tags.slice(1).map(one => one.name))
+                model: JSON.parse(names)
                 LookMenuItem {
                     required property string modelData
                     text: modelData

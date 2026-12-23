@@ -10,6 +10,10 @@ LookMenu {
     /** As they are when the menu opens. */
     property var now: ({ tags: {} })
 
+    // As texts, which change only with the names: new entries every second would swallow clicks.
+    readonly property string categoryNames: JSON.stringify(engine.categories.map(one => one.name))
+    readonly property string tagNames: JSON.stringify(engine.tags.map(one => one.name).slice(1))
+
     /** Something that needs a question first: remove, recheck, rename, move, limits, export, category, tag. */
     signal asked(what: string)
 
@@ -39,7 +43,7 @@ LookMenu {
         LookMenuItem { text: qsTr("New…"); ticks: true; onTriggered: root.asked("category") }
         LookSeparator {}
         Repeater {
-            model: root.engine.categories.map(one => one.name)
+            model: JSON.parse(root.categoryNames)
             LookMenuItem {
                 required property string modelData
                 text: modelData || qsTr("None")
@@ -56,7 +60,7 @@ LookMenu {
         LookMenuItem { text: qsTr("New…"); ticks: true; onTriggered: root.asked("tag") }
         LookSeparator { visible: root.engine.tags.length > 1; height: visible ? implicitHeight : 0 }
         Repeater {
-            model: root.engine.tags.map(one => one.name).slice(1)
+            model: JSON.parse(root.tagNames)
             LookMenuItem {
                 required property string modelData
                 text: modelData

@@ -111,16 +111,42 @@ class TestWindow final : public QObject
         QObject *popup = find(menu);
         QVERIFY2(popup, qPrintable(menu));
         QTRY_VERIFY(popup->property("opened").toBool());
-        QTest::qWait(50);
-        for (int i = 0; i < popup->property("count").toInt(); ++i)
+        const auto entry = [&]() -> QQuickItem *
         {
-            QQuickItem *item = nullptr;
-            QMetaObject::invokeMethod(popup, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
-            if (item && item->property("text").toString() == text)
+            for (int i = 0; i < popup->property("count").toInt(); ++i)
             {
-                QTest::mouseClick(m_window, Qt::LeftButton, {}, item->mapToScene(QPointF(40, item->height() / 2)).toPoint());
-                return;
+                QQuickItem *item = nullptr;
+                QMetaObject::invokeMethod(popup, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+                if (item && item->property("text").toString() == text)
+                    return item;
             }
+            return nullptr;
+        };
+        // A slow computer lays the entries out after the menu is there.
+        QPoint at;
+        for (int same = 0, tries = 0; same < 2 && tries < 100; ++tries)
+        {
+            QTest::qWait(30);
+            QQuickItem *item = entry();
+            const QPoint now = item ? item->mapToScene(QPointF(40, item->height() / 2)).toPoint() : QPoint();
+            same = item && now == at ? same + 1 : 0;
+            at = now;
+        }
+        if (QQuickItem *item = entry())
+        {
+            const bool more = item->property("subMenu").value<QObject *>();
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, at);
+            if (more)
+                return;
+            if (!QTest::qWaitFor([&] { return !popup->property("visible").toBool(); }))
+            {
+                shot(u"menu-stays"_s);
+                const QQuickItem *grabber = m_window->mouseGrabberItem();
+                QFAIL(qPrintable(u"%1 at %2,%3 did not take the click; enabled %4, hovered %5, down %6, grabbed by %7"_s.arg(text).arg(at.x()).arg(at.y())
+                    .arg(item->isEnabled()).arg(item->property("hovered").toBool()).arg(item->property("down").toBool())
+                    .arg(grabber ? QString::fromLatin1(grabber->metaObject()->className()) : u"nobody"_s)));
+            }
+            return;
         }
         QFAIL(qPrintable(text + u" is not in the menu"_s));
     }

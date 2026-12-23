@@ -3,6 +3,9 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 
@@ -24,8 +27,12 @@ jobs:
         run: |
           mkdir shots
           TORRENT_QUICK_SHOTS="$PWD/shots" ctest --test-dir build --output-on-failure --timeout 600
-      - run: build/torrent-quick.app/Contents/MacOS/torrent-quick --demo 300 --look mac --shot shots/program.png
-      - run: tools/package-macos.sh
+      - name: The program itself, with its own look
+        if: ${{ !cancelled() }}
+        run: build/torrent-quick.app/Contents/MacOS/torrent-quick --demo 300 --shot shots/native.png
+      - name: Package
+        if: ${{ !cancelled() }}
+        run: tools/package-macos.sh
       - uses: actions/upload-artifact@v4
         if: always()
         with:
