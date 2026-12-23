@@ -11,11 +11,11 @@ permissions:
 
 jobs:
   macos:
-    # Several, since GitHub does not always have a free one of each.
+    # Two, since GitHub does not always have a free one of each. No Intel: there Homebrew took over an hour to install Qt.
     strategy:
       fail-fast: false
       matrix:
-        machine: [macos-26, macos-15, macos-15-intel]
+        machine: [macos-26, macos-15]
     runs-on: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v5
