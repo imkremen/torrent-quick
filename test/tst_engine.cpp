@@ -295,6 +295,7 @@ private slots:
         QVERIFY(QDir().mkpath(moved));
         engine->moveTo(moved);
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(moved + u"/sample.bin"_s) && !QFile::exists(m_downloads + u"/sample.bin"_s), 10'000);
+        QTRY_COMPARE(QDir(torrent().folder), QDir(moved)); // until then the engine takes the old folder for the present one
         engine->moveTo(m_downloads);
         QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(m_downloads + u"/sample.bin"_s) && !QFile::exists(moved + u"/sample.bin"_s), 10'000);
 

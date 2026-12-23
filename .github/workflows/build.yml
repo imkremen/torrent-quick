@@ -33,6 +33,15 @@ jobs:
       - name: Package
         if: ${{ !cancelled() }}
         run: tools/package-macos.sh
+      - name: The package on its own, without the libraries it was built with
+        if: ${{ !cancelled() }}
+        run: |
+          cellar="$(brew --prefix)/Cellar"
+          sudo mv "$cellar" "$cellar-away"
+          dist/macos/Torrents.app/Contents/MacOS/torrent-quick --demo 300 --language uk --shot shots/package.png
+          test -s shots/package.png
+          codesign --verify --deep --strict dist/macos/Torrents.app
+          du -sh dist/macos/Torrents.app dist/torrent-quick.dmg
       - uses: actions/upload-artifact@v4
         if: always()
         with:
