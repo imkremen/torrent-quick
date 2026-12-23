@@ -101,7 +101,7 @@ LookDialog {
         Column {
             width: halves.wide ? (halves.width - 20) / 2 : halves.width
             spacing: 8
-            LookField { id: name; objectName: "newName"; width: parent.width; Accessible.name: qsTr("Name"); placeholderText: qsTr("Name") }
+            LookField { id: name; objectName: "newName"; width: parent.width; spoken: qsTr("Name"); placeholderText: qsTr("Name") }
             AddOptions { id: options; objectName: "addOptions"; recent: root.memory.revision >= 0 ? root.memory.value("folders", []) : []; engine: root.engine; width: parent.width }
         }
         Column {

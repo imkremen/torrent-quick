@@ -78,8 +78,8 @@ Column {
                 echoMode: row.setting.kind === "secret" ? TextInput.Password : TextInput.Normal
                 horizontalAlignment: parent.counts ? Text.AlignRight : Text.AlignLeft
                 placeholderText: row.setting.optional ? qsTr("none") : ""
-                Accessible.name: row.setting.name
-                Accessible.description: row.setting.hint ?? ""
+                spoken: row.setting.name
+                note: row.setting.hint ?? ""
                 // Also what a test or a program for people who cannot see puts here.
                 onTextChanged: if (text !== row.textOf(row.value)) row.edited(row.setting.key, parent.counts ? row.numberOf(text) : text)
             }
@@ -126,11 +126,11 @@ Column {
             spacing: 4
             Name { width: parent.width }
             LookArea {
+                name: row.setting.name
                 width: parent.width
                 height: 84
                 text: row.setting.value ?? ""
                 area.objectName: row.setting.key
-                area.Accessible.name: row.setting.name
                 onTextChanged: if (text !== row.value) row.edited(row.setting.key, text)
             }
         }

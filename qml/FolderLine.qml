@@ -23,7 +23,7 @@ Item {
         id: field
         anchors { left: parent.left; right: choose.left; rightMargin: 8 }
         rightPadding: line.recent.length > 0 ? 30 : 10
-        Accessible.name: line.name
+        spoken: line.name
         onTextEdited: line.edited()
     }
     ToolAction {

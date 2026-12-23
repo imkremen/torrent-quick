@@ -53,7 +53,7 @@ Column {
             width: 76
             visible: kind.value === 0
             horizontalAlignment: Text.AlignRight
-            Accessible.name: limit.name
+            spoken: limit.name
             onTextEdited: if (limit.sound) root.set(limit.key, Number(text.replace(",", ".")))
         }
         Text { anchors { left: amount.right; leftMargin: 8; right: parent.right; verticalCenter: parent.verticalCenter } visible: amount.visible; text: limit.hint; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }

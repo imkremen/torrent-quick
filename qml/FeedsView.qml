@@ -300,7 +300,7 @@ FocusScope {
         accept: qsTr("Save")
         ready: !!label.text.trim() && !label.text.includes("\\")
         check: () => does(label.text.trim())
-        LookField { id: label; objectName: "feedLabel"; width: parent.width; Accessible.name: qsTr("Name"); Keys.onReturnPressed: if (naming.ready) naming.accept_() }
+        LookField { id: label; objectName: "feedLabel"; width: parent.width; spoken: qsTr("Name"); Keys.onReturnPressed: if (naming.ready) naming.accept_() }
     }
     LookDialog {
         id: editing

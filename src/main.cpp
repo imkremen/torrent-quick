@@ -1,12 +1,15 @@
+#include <functional>
 #include <memory>
 
 #include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QFileInfo>
+#include <QFileOpenEvent>
 #include <QIcon>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
@@ -22,6 +25,7 @@
 #include "demo.h"
 #include "desktop.h"
 #include "handover.h"
+#include "languages.h"
 #include "memory.h"
 #include "tray.h"
 #ifdef WITH_ENGINE
@@ -33,6 +37,23 @@ using namespace Qt::Literals;
 
 namespace
 {
+    /** macOS gives files and links to a running program this way, also the ones it was started with. */
+    class Opened final : public QObject
+    {
+    public:
+        std::function<void (const QString &)> take;
+
+    private:
+        bool eventFilter(QObject *object, QEvent *event) override
+        {
+            if (event->type() != QEvent::FileOpen)
+                return QObject::eventFilter(object, event);
+            const auto *open = static_cast<QFileOpenEvent *>(event);
+            take(open->file().isEmpty() ? open->url().toString() : open->file());
+            return true;
+        }
+    };
+
     /** Scrolls, orders and updates, and says how long the slowest and the usual step took. */
     void measure(QQuickWindow *window, Demo &demo)
     {
@@ -67,7 +88,8 @@ namespace
     }
 }
 
-int main(int argc, char *argv[])
+/** Everything is closed and written when it returns. again: what to start then. */
+static int run(int argc, char *argv[], QStringList &again)
 {
 #ifdef WITH_ENGINE
     // This very program, started by itself.
@@ -92,6 +114,7 @@ int main(int argc, char *argv[])
         {u"demo"_s, u"Show so many made-up torrents, without any engine."_s, u"number"_s},
         {u"profile"_s, u"Keep settings and torrents in this folder."_s, u"folder"_s},
         {u"look"_s, u"fluent, mac or plain, in place of the one of the system."_s, u"name"_s},
+        {u"language"_s, u"en, uk or another one, in place of the one of the settings."_s, u"code"_s},
         {u"scheme"_s, u"dark or light, in place of the one of the system."_s, u"name"_s},
         {u"configuration"_s, u"Keep settings under another name, beside those of other starts."_s, u"name"_s},
         {u"hidden"_s, u"Start with only the icon beside the clock."_s},
@@ -133,6 +156,7 @@ int main(int argc, char *argv[])
     if (!sources.isEmpty() && !how.isEmpty())
         sources.append(u"@options:"_s + QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(how)).toJson(QJsonDocument::Compact)));
 
+    Languages::use(options.value(u"language"_s)); // for what is told before the settings are known
     std::unique_ptr<Engine> torrents;
     std::unique_ptr<Handover> handover;
     auto memory = std::make_unique<Memory>();
@@ -149,9 +173,13 @@ int main(int argc, char *argv[])
 #ifdef WITH_ENGINE
     else
     {
+        // As with qBittorrent: a folder "profile" beside the program makes it portable.
+        QString profile = options.value(u"profile"_s);
+        if (const QString beside = QCoreApplication::applicationDirPath() + u"/profile"_s; profile.isEmpty() && QFileInfo(beside).isDir())
+            profile = beside;
         try
         {
-            auto real = std::make_unique<QbtEngine>(options.value(u"profile"_s), options.value(u"configuration"_s));
+            auto real = std::make_unique<QbtEngine>(profile, options.value(u"configuration"_s));
             handover = std::make_unique<Handover>(real->folder());
             memory = std::make_unique<Memory>(real->folder() + u"/window.ini"_s);
             torrents = std::move(real);
@@ -169,6 +197,7 @@ int main(int argc, char *argv[])
         }
     }
 #endif
+    Languages::use(options.isSet(u"language"_s) ? options.value(u"language"_s) : memory->value(u"language"_s, {}).toString());
     QGuiApplication::setWindowIcon(QIcon(u":/app/torrent-quick.svg"_s));
     const bool picture = options.isSet(u"measure"_s) || options.isSet(u"shot"_s);
     if (!picture)
@@ -198,6 +227,14 @@ int main(int argc, char *argv[])
         if (!sources.isEmpty())
             QMetaObject::invokeMethod(window, "take", Q_ARG(QVariant, std::exchange(sources, {})));
     };
+    Opened opened;
+    opened.take = [&](const QString &source)
+    {
+        sources.append(source);
+        if (torrents->ready())
+            addGiven();
+    };
+    app.installEventFilter(&opened);
     if (torrents->ready())
         addGiven();
     else
@@ -224,5 +261,22 @@ int main(int argc, char *argv[])
         torrents->selection()->click(4, false, true);
         QTimer::singleShot(700, window, [=] { QCoreApplication::exit(window->grabWindow().save(file) ? 0 : 1); });
     }
-    return app.exec();
+    const int result = app.exec();
+    if (desktop.again())
+    {
+        again = app.arguments();
+        const QStringList given = options.positionalArguments();
+        again.removeIf([&](const QString &one) { return given.contains(one); });
+        again[0] = QCoreApplication::applicationFilePath();
+    }
+    return result;
+}
+
+int main(int argc, char *argv[])
+{
+    QStringList again;
+    const int result = run(argc, argv, again);
+    if (!again.isEmpty())
+        QProcess::startDetached(again.takeFirst(), again);
+    return result;
 }

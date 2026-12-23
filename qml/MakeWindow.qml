@@ -57,7 +57,7 @@ LookDialog {
     Item {
         width: parent.width
         height: Look.control
-        LookField { id: path; objectName: "makePath"; anchors { left: parent.left; right: file.left; rightMargin: 8 } placeholderText: qsTr("File or folder"); Accessible.name: placeholderText }
+        LookField { id: path; objectName: "makePath"; anchors { left: parent.left; right: file.left; rightMargin: 8 } placeholderText: qsTr("File or folder"); spoken: placeholderText }
         LookButton { id: file; anchors { right: folder.left; rightMargin: 8 } text: qsTr("File…"); onClicked: files.open() }
         LookButton { id: folder; anchors.right: parent.right; text: qsTr("Folder…"); onClicked: folders.open() }
     }
@@ -90,12 +90,12 @@ LookDialog {
     LookCheck { id: seed; objectName: "makeSeed"; checked: true; text: qsTr("Seed it at once") }
     LookCheck { id: forever; enabled: seed.checked; opacity: enabled ? 1 : 0.4; text: qsTr("Without the usual limits of seeding") }
     Heading { text: qsTr("Trackers") }
-    LookArea { id: trackers; width: parent.width; height: 74; placeholderText: qsTr("One on a line. An empty line begins the next tier.") }
+    LookArea { id: trackers; name: qsTr("Trackers"); width: parent.width; height: 74; placeholderText: qsTr("One on a line. An empty line begins the next tier.") }
     Heading { text: qsTr("Web seeds") }
-    LookArea { id: webSeeds; width: parent.width; height: 50; placeholderText: qsTr("One on a line") }
+    LookArea { id: webSeeds; name: qsTr("Web seeds"); width: parent.width; height: 50; placeholderText: qsTr("One on a line") }
     Heading { text: qsTr("Comment") }
-    LookArea { id: comment; width: parent.width; height: 50 }
-    LookField { id: source; width: parent.width; placeholderText: qsTr("Source; some trackers ask for it"); Accessible.name: placeholderText }
+    LookArea { id: comment; name: qsTr("Comment"); width: parent.width; height: 50 }
+    LookField { id: source; width: parent.width; placeholderText: qsTr("Source; some trackers ask for it"); spoken: placeholderText }
     Rectangle {
         visible: root.busy
         width: parent.width

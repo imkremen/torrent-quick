@@ -1,16 +1,20 @@
 #include <future>
 
 #include <QAbstractItemModelTester>
+#include <QAccessible>
 #include <QQmlApplicationEngine>
+#include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QSignalSpy>
+#include <QXmlStreamReader>
 #include <QtTest>
 
 #include "demo.h"
 #include "desktop.h"
 #include "handover.h"
+#include "languages.h"
 #include "memory.h"
 
 using namespace Qt::Literals;
@@ -144,6 +148,7 @@ private slots:
     void initTestCase()
     {
         QQuickStyle::setStyle(u"Basic"_s);
+        Languages::use(u"en"_s); // whatever the computer speaks
         QTest::failOnWarning();
     }
 
@@ -286,13 +291,22 @@ private slots:
         QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Added));
     }
 
+    /** Qt gives no name of a field for passwords, and before 6.12 no description either. */
+    static bool saidOtherwise(QAccessibleInterface *one)
+    {
+        const QObject *object = one->object();
+        if (!object || object->property("echoMode").toInt() != 2) // TextInput.Password
+            return false;
+        return QT_VERSION < QT_VERSION_CHECK(6, 12, 0) || !one->text(QAccessible::Description).isEmpty();
+    }
+
     void columnsCanBeHidden()
     {
         QObject *table = m_window->findChild<QObject *>(u"torrents"_s);
         QMetaObject::invokeMethod(table, "setHidden", Q_ARG(int, 4), Q_ARG(bool, true));
         QTRY_VERIFY(columnWidth(4) <= 0);
         QMetaObject::invokeMethod(table, "setHidden", Q_ARG(int, 4), Q_ARG(bool, false));
-        QTRY_COMPARE(columnWidth(4), 64);
+        QTRY_COMPARE(columnWidth(4), 84);
     }
 
     void searchAndFilters()
@@ -978,6 +992,125 @@ private slots:
 #ifdef Q_OS_WIN
         QSettings(m_root, QSettings::NativeFormat).remove(QString());
 #endif
+    }
+
+    void qBittorrentIsTakenOver()
+    {
+        QObject *dialog = m_window->findChild<QObject *>(u"takingOver"_s);
+        QMetaObject::invokeMethod(find(u"more"_s), "click");
+        choose(u"moreMenu"_s, u"Take over from qBittorrent…"_s);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QTest::qWait(100);
+        shot(u"takeover"_s);
+        QVERIFY(find(u"takeTorrents"_s)->property("checked").toBool() && !find(u"takeStart"_s)->property("checked").toBool());
+        // Not accepted, as this would end the program.
+        QMetaObject::invokeMethod(dialog, "close");
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+        QVERIFY(m_demo->takeoverWanted().isEmpty());
+    }
+
+    void ukrainianIsComplete()
+    {
+        QXmlStreamReader words {QByteArray()};
+        QFile file {QStringLiteral(SOURCE_FOLDER "/i18n/torrent-quick_uk.ts")};
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        words.setDevice(&file);
+        QString source;
+        int count = 0;
+        while (words.readNextStartElement() || !words.atEnd())
+        {
+            if (words.name() == u"source")
+                source = words.readElementText();
+            else if (words.name() == u"translation" && words.isStartElement())
+            {
+                QVERIFY2(!words.attributes().hasAttribute(u"type"_s), qPrintable(source));
+                const QString translation = words.readElementText();
+                QVERIFY2(!translation.trimmed().isEmpty(), qPrintable(source));
+                for (int i = 1; i < 5; ++i)
+                    QVERIFY2(source.contains(u'%' + QString::number(i)) == translation.contains(u'%' + QString::number(i)), qPrintable(source));
+                ++count;
+            }
+        }
+        QVERIFY(count > 1000);
+    }
+
+    void everythingSpeaksUkrainian()
+    {
+        QCOMPARE(Languages::all().last().toMap().value(u"text"_s).toString(), u"Українська"_s);
+        cleanup();
+        Languages::use(u"uk"_s);
+        const auto back = qScopeGuard([] { Languages::use(u"en"_s); });
+        init();
+        QCOMPARE(m_window->findChild<QObject *>(u"settings"_s)->property("title").toString(), u"Налаштування"_s);
+        m_demo->selection()->click(2, false, false);
+        QTest::qWait(300);
+        shot(u"uk-main"_s);
+        for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"finishing"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s})
+        {
+            QObject *dialog = m_window->findChild<QObject *>(name);
+            QVERIFY2(dialog, qPrintable(name));
+            QMetaObject::invokeMethod(dialog, "open");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QTest::qWait(150);
+            shot(u"uk-"_s + name);
+            QMetaObject::invokeMethod(dialog, "close");
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        for (const QString &view : {u"viewFeeds"_s, u"viewSearch"_s})
+        {
+            QMetaObject::invokeMethod(find(view), "click");
+            QTest::qWait(200);
+            shot(u"uk-"_s + view);
+        }
+    }
+
+    /** What a screen reader could not name. */
+    void everythingHasAName()
+    {
+        QStringList nameless;
+        const auto look = [&](const QString &where)
+        {
+            QList<QAccessibleInterface *> open {QAccessible::queryAccessibleInterface(m_window)};
+            QSet<QAccessibleInterface *> seen;
+            while (!open.isEmpty())
+            {
+                QAccessibleInterface *one = open.takeLast();
+                if (!one || seen.contains(one))
+                    continue;
+                seen.insert(one);
+                for (int i = 0; i < one->childCount(); ++i)
+                    open.append(one->child(i));
+                const QAccessible::State state = one->state();
+                const bool used = QList {QAccessible::Button, QAccessible::CheckBox, QAccessible::EditableText, QAccessible::ComboBox, QAccessible::SpinBox, QAccessible::PageTab, QAccessible::RadioButton, QAccessible::MenuItem, QAccessible::Link}.contains(one->role());
+                if (used && !state.invisible && one->text(QAccessible::Name).trimmed().isEmpty() && !saidOtherwise(one))
+                    nameless.append(where + u": "_s + QString::fromLatin1(one->object() ? one->object()->metaObject()->className() : "?") + u" "_s + (one->object() ? one->object()->objectName() : QString())
+                        + u" in "_s + (one->object() && one->object()->parent() ? QString::fromLatin1(one->object()->parent()->metaObject()->className()) : QString()) + u" named "_s + (one->object() ? QQmlProperty(one->object(), u"Accessible.name"_s, qmlContext(one->object())).read().toString() : QString()) + (state.passwordEdit ? u" password"_s : QString()));
+            }
+            QVERIFY2(seen.size() > 30, qPrintable(where + u": %1"_s.arg(seen.size())));
+        };
+        QAccessible::setActive(true); // as when a screen reader runs; only then buttons tell their text
+        const auto off = qScopeGuard([] { QAccessible::setActive(false); });
+        m_demo->selection()->click(0, false, false);
+        QTest::qWait(200);
+        look(u"main"_s);
+        for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"rulesWindow"_s})
+        {
+            QObject *dialog = m_window->findChild<QObject *>(name);
+            QMetaObject::invokeMethod(dialog, "open");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QTest::qWait(100);
+            look(name);
+            QMetaObject::invokeMethod(dialog, "close");
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        for (const QString &view : {u"viewFeeds"_s, u"viewSearch"_s})
+        {
+            QMetaObject::invokeMethod(find(view), "click");
+            QTest::qWait(150);
+            look(view);
+        }
+        nameless.removeDuplicates();
+        QVERIFY2(nameless.isEmpty(), qPrintable(nameless.join(u'\n')));
     }
 
     void columnsAreHiddenByTheirMenu()

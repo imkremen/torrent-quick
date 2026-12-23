@@ -1,0 +1,65 @@
+name: Build
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  macos:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - run: brew install ninja qt libtorrent-rasterbar boost openssl@3
+      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_PREFIX_PATH="$(brew --prefix)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+      - run: cmake --build build
+      - name: Tests, with pictures of the window
+        run: |
+          mkdir shots
+          TORRENT_QUICK_SHOTS="$PWD/shots" ctest --test-dir build --output-on-failure --timeout 600
+      - run: build/torrent-quick.app/Contents/MacOS/torrent-quick --demo 300 --look mac --shot shots/program.png
+      - run: tools/package-macos.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: macos
+          path: |
+            shots
+            dist/torrent-quick.dmg
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run: { shell: 'msys2 {0}' }
+    steps:
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          pacboy: gcc:p cmake:p ninja:p qt6-declarative:p qt6-svg:p qt6-tools:p libtorrent-rasterbar:p boost:p openssl:p zlib:p
+      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - run: ctest --test-dir build --output-on-failure --timeout 600
+      - run: tools/package-windows.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: windows, path: dist/torrent-quick }
+
+  linux:
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git ca-certificates g++ cmake ninja-build python3 dpkg-dev \
+              qt6-base-dev qt6-base-private-dev qt6-declarative-dev qt6-svg-dev qt6-tools-dev qt6-l10n-tools qt6-svg-plugins libqt6sql6-sqlite \
+              libtorrent-rasterbar-dev libboost-dev libssl-dev zlib1g-dev 'qml6-module-qtquick*' qml6-module-qtcore qml6-module-qtqml-workerscript
+      - uses: actions/checkout@v4
+        with: { submodules: true }
+      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
+      - run: ctest --test-dir build --output-on-failure --timeout 600
+      - run: tools/package-linux.sh
+      - uses: actions/upload-artifact@v4
+        with: { name: linux, path: 'dist/*.deb' }

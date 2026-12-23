@@ -25,7 +25,7 @@ Item {
         x: 178
         width: 92
         horizontalAlignment: Text.AlignRight
-        Accessible.name: line.name
+        spoken: line.name
         onActiveFocusChanged: if (activeFocus) selectAll()
     }
     Text {

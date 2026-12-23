@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=Torrents
+Name[uk]=Торенти
+Comment=A torrent client
+Comment[uk]=Торент-клієнт
+Exec=torrent-quick %U
+Icon=torrent-quick
+Terminal=false
+Categories=Network;FileTransfer;P2P;Qt;
+MimeType=application/x-bittorrent;x-scheme-handler/magnet;
+StartupWMClass=torrent-quick
+StartupNotify=true

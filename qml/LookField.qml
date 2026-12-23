@@ -5,6 +5,14 @@ import QtQuick.Controls.Basic
 TextField {
     id: field
 
+    /** For screen readers; else the placeholder is read. Not set from outside as Accessible.name: that would not win over the line below. */
+    property string spoken
+    property string note
+
+    Accessible.name: spoken || placeholderText
+    // Qt keeps the name of a field for passwords to itself.
+    Accessible.description: [echoMode === TextInput.Password ? spoken || placeholderText : "", note].filter(one => one).join(". ")
+
     implicitWidth: 240
     implicitHeight: Look.control
     leftPadding: 10

@@ -161,11 +161,11 @@ FocusScope {
             component Label: Text { height: Look.control; verticalAlignment: Text.AlignVCenter; color: Look.dim; font.pixelSize: Look.textSize - 1 }
             SearchBox { id: tail; objectName: "findFilter"; width: 190; placeholderText: qsTr("Search in these"); onTextChanged: root.read() }
             Label { text: qsTr("Seeds") }
-            Small { id: leastSeeds; objectName: "leastSeeds"; placeholderText: qsTr("from"); Accessible.name: qsTr("Seeds, at least") }
-            Small { id: mostSeeds; placeholderText: qsTr("to"); Accessible.name: qsTr("Seeds, at most") }
+            Small { id: leastSeeds; objectName: "leastSeeds"; placeholderText: qsTr("from"); spoken: qsTr("Seeds, at least") }
+            Small { id: mostSeeds; placeholderText: qsTr("to"); spoken: qsTr("Seeds, at most") }
             Label { text: qsTr("MiB") }
-            Small { id: leastSize; placeholderText: qsTr("from"); Accessible.name: qsTr("Size, at least") }
-            Small { id: mostSize; placeholderText: qsTr("to"); Accessible.name: qsTr("Size, at most") }
+            Small { id: leastSize; placeholderText: qsTr("from"); spoken: qsTr("Size, at least") }
+            Small { id: mostSize; placeholderText: qsTr("to"); spoken: qsTr("Size, at most") }
             ToolAction { id: how; glyph: "more"; text: qsTr("More"); onClicked: ways.popup(how, 0, height) }
             Label { text: root.search ? root.states[root.search.state] + "  ·  " + qsTr("%1 of %2").arg(root.lines.length).arg(root.search.count) : "" }
             LookMenu {

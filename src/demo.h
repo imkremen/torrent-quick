@@ -20,6 +20,9 @@ public:
     Finder *finder() const override { return m_finder; }
     QVariantList journal(const QString &kind) const override;
     QVariantList statistics() const override;
+    QVariantMap otherProgram(const QString &) const override { return {{QStringLiteral("folder"), QStringLiteral("/home/somebody/qBittorrent")}, {QStringLiteral("torrents"), 12}, {QStringLiteral("categories"), 3}, {QStringLiteral("feeds"), 0}, {QStringLiteral("rules"), 1}, {QStringLiteral("settings"), true}}; }
+    QString takeOver(const QVariantMap &wanted) override { m_takeover = wanted; return {}; }
+    QVariantMap takeoverWanted() const { return m_takeover; }
     bool isLocked() const override { return m_locked; }
     bool hasPassword() const override { return !m_password.isEmpty(); }
     void setPassword(const QString &password) override { m_password = password; }
@@ -96,6 +99,7 @@ private:
     bool m_paused = false;
     bool m_slow = false;
     QTimer m_timer;
+    QVariantMap m_takeover;
     QString m_password;
     bool m_locked = false;
     Feeds *m_feeds = new DemoFeeds(this);

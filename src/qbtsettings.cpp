@@ -5,6 +5,8 @@
 #include <algorithm>
 
 #include <QDesktopServices>
+#include <QDir>
+#include <QLocale>
 #include <QHostAddress>
 #include <QNetworkCookie>
 #include <QNetworkInterface>
@@ -457,6 +459,21 @@ QList<Setting> QbtEngine::settingList() const
     list.text(preferences, u"webAddress"_s, tr("Address"), tr("* means all of this computer, 127.0.0.1 only this computer itself"), &Preferences::getWebUIAddress, &Preferences::setWebUIAddress);
     list.number(preferences, u"webPort"_s, tr("Port of the web interface"), 1, 65535, {}, &Preferences::getWebUIPort, &Preferences::setWebUIPort);
     list.flag(preferences, u"webForwarding"_s, tr("Ask the router to open this port too"), &Preferences::useUPnPForWebUIPort, &Preferences::setUPnPForWebUIPort);
+    {
+        Setting &language = list.add(Kind::Choice, u"webLanguage"_s, tr("Language of its pages"), [=] { return QVariant(preferences->getLocale()); }, [=](const QVariant &value) { preferences->setLocale(value.toString()); });
+        QStringList codes {u"en"_s};
+        for (const QString &file : QDir(u":/www/translations"_s).entryList({u"webui_*.qm"_s}, QDir::Files, QDir::Name))
+            codes.append(file.sliced(6).chopped(3));
+        codes.removeDuplicates();
+        const QString now = preferences->getLocale();
+        if (!codes.contains(now))
+            codes.prepend(now);
+        for (const QString &code : std::as_const(codes))
+        {
+            const QString name = QLocale(code.section(u'@', 0, 0)).nativeLanguageName();
+            language.choices.append(QVariantMap {{u"value"_s, code}, {u"text"_s, name.isEmpty() ? code : u"%1 (%2)"_s.arg(name, code)}});
+        }
+    }
     list.add(Kind::Action, u"webOpen"_s, tr("Open it here"), [] { return QVariant(); }, [=](const QVariant &) { if (const QString address = host->webAddress(); !address.isEmpty()) QDesktopServices::openUrl(QUrl(address)); });
     list.group(tr("Who may come in"), u"web"_s);
     list.text(preferences, u"webUser"_s, tr("Name"), {}, &Preferences::getWebUIUsername, &Preferences::setWebUIUsername);

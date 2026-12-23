@@ -34,7 +34,7 @@ Popup {
             width: parent.width
             echoMode: TextInput.Password
             placeholderText: qsTr("Password")
-            Accessible.name: placeholderText
+            spoken: placeholderText
             Keys.onReturnPressed: open.click()
         }
         Text { id: wrong; visible: false; text: qsTr("This is not the password"); color: Look.states[7]; font.pixelSize: Look.textSize }

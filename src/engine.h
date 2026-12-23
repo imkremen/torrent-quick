@@ -159,6 +159,11 @@ public:
     /** After moreInside(): adds the torrent files that lie in a finished torrent. */
     Q_INVOKABLE virtual void addInside(int id) { Q_UNUSED(id); }
 
+    /** Another program whose torrents can be brought here: see TakeOver::find(). */
+    Q_INVOKABLE virtual QVariantMap otherProgram(const QString &folder) const { Q_UNUSED(folder); return {}; }
+    /** Happens at the next start. Returns what is wrong. */
+    Q_INVOKABLE virtual QString takeOver(const QVariantMap &wanted) { Q_UNUSED(wanted); return {}; }
+
     // The password only keeps others from the window; the files stay open to everybody who can read them.
     virtual bool isLocked() const { return false; }
     Q_INVOKABLE virtual bool hasPassword() const { return false; }

@@ -1,5 +1,7 @@
 #include "desktop.h"
 
+#include "languages.h"
+
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QDir>
@@ -42,6 +44,8 @@ QVariantList Desktop::lines() const
 #endif
     return lines;
 }
+
+QVariantList Desktop::languages() const { return Languages::all(); }
 
 QString Desktop::change(const QString &key, const QVariant &value)
 {

@@ -42,7 +42,7 @@ LookDialog {
         width: parent.width
         readOnly: !root.fresh
         opacity: readOnly ? 0.6 : 1
-        Accessible.name: qsTr("Name")
+        spoken: qsTr("Name")
         placeholderText: qsTr("Name; with / for one inside another")
         onAccepted: if (root.ready) root.accept_()
     }

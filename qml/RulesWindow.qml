@@ -199,6 +199,6 @@ LookDialog {
         ready: !!label.text.trim()
         check: () => does(label.text.trim())
         onAccepted: { root.refresh(); root.name = label.text.trim(); root.refresh(); root.fill() }
-        LookField { id: label; objectName: "ruleLabel"; width: parent.width; Accessible.name: qsTr("Name"); Keys.onReturnPressed: if (naming.ready) naming.accept_() }
+        LookField { id: label; objectName: "ruleLabel"; width: parent.width; spoken: qsTr("Name"); Keys.onReturnPressed: if (naming.ready) naming.accept_() }
     }
 }

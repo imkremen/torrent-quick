@@ -17,6 +17,10 @@ public:
 
     /** Lines as those of Engine::settingLines(), without page and group; empty where the system has no such thing. */
     Q_INVOKABLE QVariantList lines() const;
+    Q_INVOKABLE QVariantList languages() const;
+    /** After the end the program starts once more. */
+    Q_INVOKABLE void startAgain() { m_again = true; }
+    bool again() const { return m_again; }
     /** Returns what is wrong. */
     Q_INVOKABLE QString change(const QString &key, const QVariant &value);
 
@@ -28,4 +32,5 @@ private:
 
     QString m_program;
     QString m_root;
+    bool m_again = false;
 };

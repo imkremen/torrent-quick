@@ -40,7 +40,7 @@ LookDialog {
         id: name
         objectName: "name"
         width: parent.width
-        Accessible.name: qsTr("Name")
+        spoken: qsTr("Name")
         placeholderText: qsTr("Name")
         onAccepted: if (dialog.ready) dialog.accept_()
     }

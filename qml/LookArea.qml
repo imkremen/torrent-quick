@@ -8,6 +8,8 @@ ScrollView {
     property alias text: area.text
     property alias placeholderText: area.placeholderText
     property alias area: area
+    /** For screen readers; else the placeholder is read. */
+    property string name
 
     function start() {
         area.forceActiveFocus()
@@ -17,6 +19,7 @@ ScrollView {
     height: 120
     TextArea {
         id: area
+        Accessible.name: root.name || placeholderText
         placeholderTextColor: Look.dim
         color: Look.text
         selectionColor: Look.accent

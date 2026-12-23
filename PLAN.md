@@ -12,13 +12,38 @@ The aim: everything qBittorrent 5.3.1 can do, in a window of our own. The engine
 | 5 | RSS: feeds, articles, rules for downloading | done |
 | 6 | Search with the Python plugins of qBittorrent | done |
 | 7 | Log, statistics, lock with a password, switching off when done, file associations, web interface | done |
-| 8 | Languages, taking over torrents of an installed qBittorrent, accessibility, installers | |
-| 9 | macOS, last, on the machines of GitHub | |
+| 8 | Languages, taking over torrents of an installed qBittorrent, accessibility, installers | done, but for an installer on Windows |
+| 9 | macOS, last, on the machines of GitHub | written, never built: needs a repository on GitHub |
 
 Not taken over on purpose: `.qbtheme` files, which describe the old window, and the donation page and update check of qBittorrent.
-A list "is there / is missing" of every single function is kept here from stage 2 on.
+## What is there and what is missing
+
+There, as in qBittorrent, unless something is said:
+
+- **List**: all columns, order, search, filters by state, category, tag and tracker, whole menu of a torrent, queue, limits, double click, colours, statistics, log with peers kept out, lock, tray, notifications
+- **Details**: general, piece maps, trackers, peers, web seeds, speed graph, files with priorities and renaming
+- **Adding**: files, links, hashes, addresses, drop, command line, window with all options, watched folders, trackers of a second source, torrents inside torrents
+- **Making torrents**: v1, v2, both; piece size, private, trackers, web seeds, comment, source
+- **RSS and search**: feeds, folders, articles, rules with import and export; plugins, searches kept, filters
+- **Settings**: everything the engine can be told, and the advanced ones, with a search
+- **Web interface**: the one of qBittorrent, with its languages
+- **Desktop**: start with the computer, open files and links, stay awake, sleep or switch off when done, letters, programs started for torrents, portable folder `profile`, second start
+- **Command line**: `--profile`, `--configuration`, `--save-path`, `--category`, `--add-stopped`, `--skip-hash-check`, `--sequential`, `--first-and-last`, `--skip-dialog`
+
+Missing:
+
+- Languages of the window other than English and Ukrainian. Each needs one `i18n/torrent-quick_*.ts`; the texts are new, so those of qBittorrent do not fit.
+- Installer for Windows. NSIS would do, which has to be downloaded first.
+- Signed programs for Windows and macOS: both need a certificate that costs money.
+- Choice of another icon for the tray, and speeds drawn into it
+- `--relative-fastresume`, `--webui-port` and `--torrenting-port`; the ports are in the settings
+- Taking over the settings of the old window itself and of its web interface
+
+Tried only by programs, never by a person: sleeping and switching off, letters, notifications, the tray on Linux, file associations on a real system. macOS has not been tried at all.
 
 ## To remember
 
-- Stage 3, making torrents: `lt::set_piece_hashes` of libtorrent 2.1.3 (MSYS2) crashes on Windows shortly after it is done, as its threads outlive what they use. Seen 8 times out of 8 when called again and again; downloading and seeding sessions were fine 120 times out of 120. The engine makes torrents with it, so this needs another libtorrent or a process of its own.
+- The tests make their torrents without `lt::set_piece_hashes` too, and with whole pieces per file.
+- A field for a password has no name for screen readers in Qt, so it stands in the description, which Qt tells from 6.12 on; `Accessible.name` set where a control is used does not win over the one inside the control.
+- Making torrents: `lt::set_piece_hashes` of libtorrent 2.1.3 (MSYS2) crashes on Windows shortly after it is done, as its threads outlive what they use. Seen 8 times out of 8 when called again and again; downloading and seeding sessions were fine 120 times out of 120. The engine makes torrents with it, so this needs another libtorrent or a process of its own.
 - `TableView.moveColumn` of Qt 6.12.1 makes the next added row crash; the model keeps the order of columns instead.

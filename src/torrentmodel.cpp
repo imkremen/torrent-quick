@@ -448,7 +448,18 @@ bool TorrentModel::isNumeric(const int column)
     return kindOf(column) == Kind::Number && column != Progress && column != Status && column != Private;
 }
 
-QString TorrentModel::bytes(const qint64 count) { return count < 1024 ? tr("%1 B").arg(count) : QLocale().formattedDataSize(count, 1); }
+QString TorrentModel::bytes(const qint64 count)
+{
+    if (count < 1024)
+        return tr("%1 B").arg(count);
+    // Qt writes the units of only some languages.
+    const QStringList units {tr("KiB"), tr("MiB"), tr("GiB"), tr("TiB"), tr("PiB")};
+    double value = double(count) / 1024;
+    qsizetype unit = 0;
+    for (; value >= 1023.95 && unit < units.size() - 1; ++unit)
+        value /= 1024;
+    return QLocale().toString(value, 'f', 1) + u' ' + units.at(unit);
+}
 QString TorrentModel::percent(const double progress)
 {
     return QLocale().toString(std::floor(progress * 1000) / 10, 'f', progress >= 1 ? 0 : 1) + u'%';

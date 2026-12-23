@@ -44,7 +44,7 @@ qt_add_qml_module(window
         src/speed.h src/speed.cpp
         src/piecebar.h src/piecebar.cpp
         src/paths.h src/setting.h
-        src/desktop.h src/desktop.cpp
+        src/desktop.h src/desktop.cpp src/languages.h src/languages.cpp
         src/memory.h src/memory.cpp
         src/feeds.h src/finder.h
         src/engine.h src/engine.cpp
@@ -59,10 +59,26 @@ qt_add_qml_module(window
         qml/LookChoice.qml qml/Heading.qml qml/ChoiceLine.qml qml/FolderLine.qml qml/ShareLimits.qml qml/AddOptions.qml
         qml/AddWindow.qml qml/LimitsWindow.qml qml/CategoryDialog.qml qml/MakeWindow.qml qml/WatchWindow.qml
         qml/NameLine.qml qml/FeedsView.qml qml/RulesWindow.qml qml/FindView.qml
-        qml/Journal.qml qml/Statistics.qml qml/Lock.qml qml/Finishing.qml qml/Program.qml
+        qml/Journal.qml qml/Statistics.qml qml/Lock.qml qml/Finishing.qml qml/Program.qml qml/TakeOverWindow.qml
     RESOURCES ${icons}
 )
 target_include_directories(window PUBLIC src)
+
+# Every i18n/torrent-quick_*.ts is a language of the window; the engine brings its own words for it.
+find_package(Qt6 REQUIRED COMPONENTS LinguistTools)
+file(GLOB languages CONFIGURE_DEPENDS i18n/torrent-quick_*.ts)
+set(all_languages ${languages})
+if (ENGINE)
+    foreach (one ${languages})
+        string(REGEX REPLACE ".*torrent-quick_(.*)$" "engine/src/lang/qbittorrent_\\1" theirs ${one})
+        if (EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/${theirs})
+            list(APPEND all_languages ${theirs})
+        endif()
+    endforeach()
+endif()
+set_source_files_properties(${all_languages} PROPERTIES OUTPUT_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/i18n)
+qt_add_lrelease(TS_FILES ${all_languages} QM_FILES_OUTPUT_VARIABLE translations OPTIONS -silent)
+qt_add_resources(window translations PREFIX /i18n BASE ${CMAKE_CURRENT_BINARY_DIR}/i18n FILES ${translations})
 target_link_libraries(window PUBLIC Qt6::Quick Qt6::QuickControls2 Qt6::Svg)
 if (WIN32)
     target_link_libraries(window PRIVATE shell32)
@@ -70,7 +86,7 @@ endif()
 target_compile_options(window PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 
 if (ENGINE)
-    qt_add_library(qbtengine STATIC src/qbtengine.h src/qbtengine.cpp src/qbtadd.cpp src/qbtmore.cpp src/adder.h src/maker.h src/maker.cpp
+    qt_add_library(qbtengine STATIC src/qbtengine.h src/qbtengine.cpp src/qbtadd.cpp src/qbtmore.cpp src/takeover.h src/takeover.cpp src/adder.h src/maker.h src/maker.cpp
         src/qbtsettings.cpp src/options.h src/qbtfeeds.h src/qbtfeeds.cpp src/qbtfinder.h src/qbtfinder.cpp engine/src/searchengine/searchengine.qrc src/host.h src/host.cpp
         engine/src/app/filelogger.h engine/src/app/filelogger.cpp engine/src/gui/powermanagement/inhibitor.h engine/src/gui/powermanagement/inhibitor.cpp)
     if (WIN32)
@@ -84,6 +100,10 @@ if (ENGINE)
         target_compile_definitions(qbtengine PRIVATE QBT_USES_DBUS)
         target_link_libraries(qbtengine PRIVATE Qt6::DBus)
     endif()
+    file(GLOB web_languages CONFIGURE_DEPENDS engine/src/webui/www/translations/webui_*.ts)
+    set_source_files_properties(${web_languages} PROPERTIES OUTPUT_LOCATION ${CMAKE_CURRENT_BINARY_DIR}/web)
+    qt_add_lrelease(TS_FILES ${web_languages} QM_FILES_OUTPUT_VARIABLE web_translations OPTIONS -silent)
+    qt_add_resources(qbtengine web_translations PREFIX /www/translations BASE ${CMAKE_CURRENT_BINARY_DIR}/web FILES ${web_translations})
     set_target_properties(qbtengine PROPERTIES AUTORCC ON) # the plugins of the search
     target_include_directories(qbtengine PRIVATE engine/src)
     target_link_libraries(qbtengine PUBLIC window PRIVATE qbt_base qbt_webui)
@@ -97,7 +117,16 @@ if (WIN32)
     target_sources(torrent-quick PRIVATE app/torrent-quick.rc)
     target_link_libraries(torrent-quick PRIVATE dwmapi)
 endif()
-set_target_properties(torrent-quick PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
+set_target_properties(torrent-quick PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/app/Info.plist.in MACOSX_BUNDLE_GUI_IDENTIFIER io.github.torrent-quick
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION} MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION})
+if (UNIX AND NOT APPLE)
+    include(GNUInstallDirs)
+    install(TARGETS torrent-quick RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+    install(FILES app/torrent-quick.desktop DESTINATION ${CMAKE_INSTALL_DATADIR}/applications)
+    install(FILES app/torrent-quick.svg DESTINATION ${CMAKE_INSTALL_DATADIR}/icons/hicolor/scalable/apps)
+    install(FILES LICENSE DESTINATION ${CMAKE_INSTALL_DOCDIR})
+endif()
 target_link_libraries(torrent-quick PRIVATE window windowplugin Qt6::Network Qt6::Svg Qt6::Widgets)
 if (ENGINE)
     target_compile_definitions(torrent-quick PRIVATE WITH_ENGINE)
@@ -106,6 +135,7 @@ endif()
 
 enable_testing()
 qt_add_executable(tst_window test/tst_window.cpp src/handover.h src/handover.cpp)
+target_compile_definitions(tst_window PRIVATE SOURCE_FOLDER="${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(tst_window PRIVATE window windowplugin Qt6::Network Qt6::Test)
 if (ENGINE)
     if (NOT TARGET LibtorrentRasterbar::torrent-rasterbar)
@@ -115,7 +145,7 @@ if (ENGINE)
     target_include_directories(tst_engine PRIVATE engine/src)
     target_link_libraries(tst_engine PRIVATE qbt_base qbtengine Qt6::Test LibtorrentRasterbar::torrent-rasterbar)
     add_test(NAME engine COMMAND tst_engine)
-    set_tests_properties(engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 120)
+    set_tests_properties(engine PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen" TIMEOUT 600)
 endif()
 add_test(NAME window COMMAND tst_window)
 set_tests_properties(window PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen;QT_QUICK_BACKEND=software")

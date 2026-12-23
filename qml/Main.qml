@@ -196,7 +196,7 @@ ApplicationWindow {
         }
     }
     onVisibilityChanged: {
-        if (visibility === Window.Minimized && canHide && !leaving && memory.value("minimizeToTray", false))
+        if (window.visibility === Window.Minimized && canHide && !leaving && memory.value("minimizeToTray", false))
             hide()
     }
 
@@ -281,6 +281,7 @@ ApplicationWindow {
         objectName: "moreMenu"
         LookMenuItem { text: qsTr("Make a torrent…"); enabled: window.engine.ready; onTriggered: making.open() }
         LookMenuItem { text: qsTr("Watched folders…"); enabled: window.engine.ready; onTriggered: watching.open() }
+        LookMenuItem { text: qsTr("Take over from qBittorrent…"); enabled: window.engine.ready; onTriggered: takingOver.open() }
         LookSeparator {}
         LookMenuItem { text: qsTr("Log…"); onTriggered: journal.open() }
         LookMenuItem { text: qsTr("Statistics…"); enabled: window.engine.ready; onTriggered: statistics.open() }
@@ -515,6 +516,7 @@ ApplicationWindow {
     CategoryDialog { id: grouping; objectName: "categoryDialog"; engine: window.engine; onClosed: table.forceActiveFocus() }
     MakeWindow { id: making; objectName: "makeWindow"; engine: window.engine; onClosed: table.forceActiveFocus() }
     Journal { id: journal; objectName: "journal"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    TakeOverWindow { id: takingOver; objectName: "takingOver"; engine: window.engine; onClosed: table.forceActiveFocus(); onAgain: { window.desktop.startAgain(); window.quit() } }
     Statistics { id: statistics; objectName: "statistics"; engine: window.engine; onClosed: table.forceActiveFocus() }
     Program { id: program; objectName: "program"; engine: window.engine; onClosed: table.forceActiveFocus() }
     Finishing { id: finishing; objectName: "finishing"; onAgreed: action => window.finishWith(action) }

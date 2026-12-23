@@ -57,6 +57,7 @@ Flickable {
                 spacing: 8
                 Text { width: 112; text: modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
                 TextEdit {
+                    Accessible.name: modelData[0]
                     width: parent.width - 120
                     text: modelData[1]
                     textFormat: TextEdit.PlainText

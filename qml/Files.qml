@@ -209,6 +209,6 @@ FocusScope {
             const end = fileName.text.lastIndexOf(".")
             fileName.select(0, end > 0 && !root.files.isFolder(menu.row) ? end : fileName.text.length)
         }
-        LookField { id: fileName; objectName: "fileName"; width: parent.width; Accessible.name: qsTr("Name"); onAccepted: if (renaming.ready) renaming.accept_() }
+        LookField { id: fileName; objectName: "fileName"; width: parent.width; spoken: qsTr("Name"); onAccepted: if (renaming.ready) renaming.accept_() }
     }
 }

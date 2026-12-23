@@ -16,6 +16,7 @@
 #include <QtTest>
 
 #include <libtorrent/create_torrent.hpp>
+#include <libtorrent/hasher.hpp>
 #include <libtorrent/magnet_uri.hpp>
 #include <libtorrent/session.hpp>
 #include <libtorrent/torrent_info.hpp>
@@ -24,6 +25,7 @@
 #include "base/bittorrent/torrent.h"
 #include "base/bittorrent/trackerentrystatus.h"
 #include "base/logger.h"
+#include "base/settingsstorage.h"
 #include "maker.h"
 #include "qbtengine.h"
 
@@ -36,16 +38,25 @@ namespace
         QByteArray bytes;
         for (qint64 i = 0; i < 300'000; ++i)
             bytes += QByteArray::number(i * 7919);
-        return bytes;
+        return bytes.first(174 * 16 * 1024); // whole pieces, so that files in one torrent share none
     }();
 
-    void hashPieces(lt::create_torrent &torrent, const std::string &folder)
+    // Not lt::set_piece_hashes(): on Windows that of libtorrent 2.1.3 leaves threads behind that use what it has freed.
+    void hashPieces(lt::create_torrent &torrent, const QString &folder)
     {
-        lt::set_piece_hashes(torrent, folder);
-#ifdef Q_OS_WIN
-        // libtorrent 2.1.3 leaves threads behind that still use what it has freed; let them end before memory is used again.
-        QTest::qSleep(1500);
-#endif
+        QByteArray all;
+        for (const lt::file_index_t one : torrent.files().file_range())
+        {
+            QFile file {folder + u'/' + QString::fromStdString(torrent.files().file_path(one))};
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            all += file.readAll();
+        }
+        for (const lt::piece_index_t piece : torrent.piece_range())
+        {
+            const auto length = torrent.piece_length();
+            const QByteArray part = all.mid(qsizetype(static_cast<int>(piece)) * length, length);
+            torrent.set_hash(piece, lt::hasher(part.constData(), int(part.size())).final());
+        }
     }
 
     void write(const QString &path, const QByteArray &data)
@@ -77,6 +88,24 @@ class TestEngine final : public QObject
             QSignalSpy(engine.get(), &Engine::readyChanged).wait(10'000);
         return engine;
     }
+    /** Settings that keep the engine inside this computer from its very first start on. */
+    void quiet(const QString &profile) const
+    {
+        const QString config = profile + u"/torrent-quick-test/config"_s;
+        QVERIFY(QDir().mkpath(config));
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        const QString ending = u".ini"_s;
+#else
+        const QString ending = u".conf"_s;
+#endif
+        QSettings settings {config + u"/qBittorrent"_s + ending, QSettings::IniFormat};
+        const QString session = u"BitTorrent/Session/"_s;
+        settings.setValue(session + u"InterfaceAddress"_s, u"127.0.0.1"_s);
+        settings.setValue(session + u"DefaultSavePath"_s, m_downloads);
+        for (const auto *off : {"DHTEnabled", "PeXEnabled", "LSDEnabled"})
+            settings.setValue(session + QLatin1StringView(off), false);
+        settings.setValue(u"Network/PortForwardingEnabled"_s, false);
+    }
     static Torrent::State state(QbtEngine &engine, const int row = 0) { return engine.torrents()->at(row).state; }
 
 private slots:
@@ -98,8 +127,8 @@ private slots:
         }
         lt::file_storage files;
         lt::add_files(files, QString(seeds + u"/sample.bin"_s).toStdString());
-        lt::create_torrent torrent {files};
-        hashPieces(torrent, seeds.toStdString());
+        lt::create_torrent torrent {files, 0, lt::create_torrent::v1_only};
+        hashPieces(torrent, seeds);
         std::vector<char> packed;
         lt::bencode(std::back_inserter(packed), torrent.generate());
         write(m_dir.filePath(u"sample.torrent"_s), QByteArray(packed.data(), qsizetype(packed.size())));
@@ -117,11 +146,11 @@ private slots:
         // Two files, one of them in a folder; the pieces are small, so that files hardly share any.
         QVERIFY(QDir().mkpath(seeds + u"/pack/more"_s));
         write(seeds + u"/pack/wanted.bin"_s, content);
-        write(seeds + u"/pack/more/skipped.bin"_s, content.right(content.size() / 2));
+        write(seeds + u"/pack/more/skipped.bin"_s, content.right(80 * 16 * 1024));
         lt::file_storage two;
         lt::add_files(two, QString(seeds + u"/pack"_s).toStdString());
-        lt::create_torrent pack2 {two, 16 * 1024};
-        hashPieces(pack2, seeds.toStdString());
+        lt::create_torrent pack2 {two, 16 * 1024, lt::create_torrent::v1_only};
+        hashPieces(pack2, seeds);
         packed.clear();
         lt::bencode(std::back_inserter(packed), pack2.generate());
         lt::add_torrent_params params2;
@@ -132,20 +161,7 @@ private slots:
 
         m_magnet = QString::fromStdString(lt::make_magnet_uri(*params.ti)) + u"&x.pe=127.0.0.1:%1"_s.arg(port);
 
-        const QString config = m_profile + u"/torrent-quick-test/config"_s;
-        QVERIFY(QDir().mkpath(config));
-#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
-        const QString ending = u".ini"_s;
-#else
-        const QString ending = u".conf"_s;
-#endif
-        QSettings settings {config + u"/qBittorrent"_s + ending, QSettings::IniFormat};
-        const QString session = u"BitTorrent/Session/"_s;
-        settings.setValue(session + u"InterfaceAddress"_s, u"127.0.0.1"_s);
-        settings.setValue(session + u"DefaultSavePath"_s, m_downloads);
-        for (const auto *off : {"DHTEnabled", "PeXEnabled", "LSDEnabled"})
-            settings.setValue(session + QLatin1StringView(off), false);
-        settings.setValue(u"Network/PortForwardingEnabled"_s, false);
+        quiet(m_profile);
     }
 
     void wrongLinksAreTold()
@@ -731,6 +747,8 @@ class pretend(object):
         const auto [status, text] = ask(u"/api/v2/torrents/info"_s, {});
         QCOMPARE(status, 200);
         QVERIFY(QJsonDocument::fromJson(text).isArray());
+        QCOMPARE(engine->change({{u"webLanguage"_s, u"uk"_s}}), QString());
+        QVERIFY(ask(u"/"_s, {}).second.contains("Фільтри"_ba) || ask(u"/"_s, {}).second.contains("Файл"_ba));
         QCOMPARE(engine->change({{u"web"_s, false}}), QString());
         QCOMPARE(ask(u"/"_s, {}).first, 0);
     }
@@ -778,6 +796,95 @@ class pretend(object):
         QVERIFY(engine->change({{u"whenDone"_s, 2}}).isEmpty());
         QCOMPARE(engine->settings().value(u"whenDone"_s).toInt(), 2);
         QVERIFY(engine->change({{u"whenDone"_s, 0}}).isEmpty());
+    }
+
+    void torrentsOfQBittorrentAreTakenOver_data()
+    {
+        QTest::addColumn<bool>("theirDatabase");
+        QTest::addColumn<bool>("ourDatabase");
+        QTest::newRow("files to files") << false << false;
+        QTest::newRow("database to files") << true << false;
+        QTest::newRow("files to database") << false << true;
+    }
+    void torrentsOfQBittorrentAreTakenOver()
+    {
+        QFETCH(bool, theirDatabase);
+        QFETCH(bool, ourDatabase);
+        const QTemporaryDir place;
+        const auto open = [&](const QString &name)
+        {
+            auto engine = std::make_unique<QbtEngine>(place.filePath(name));
+            if (!engine->ready())
+                QSignalSpy(engine.get(), &Engine::readyChanged).wait(10'000);
+            return engine;
+        };
+        const auto kind = [](const bool database) { SettingsStorage::instance()->storeValue(u"BitTorrent/Session/ResumeDataStorageType"_s, database ? u"SQLite"_s : u"Legacy"_s); };
+        for (const QString &one : {u"theirs"_s, u"ours"_s})
+        {
+            quiet(place.filePath(one));
+            const auto first = open(one);
+            kind(one == u"ours" ? ourDatabase : theirDatabase);
+        }
+        {
+            const auto theirs = open(u"theirs"_s);
+            QVERIFY(theirs->putCategory(u"Films"_s, {}).isEmpty());
+            QVERIFY(theirs->change({{u"downloadLimit"_s, 321}}).isEmpty());
+            theirs->add(m_dir.filePath(u"sample.torrent"_s), {{u"start"_s, false}, {u"category"_s, u"Films"_s}, {u"folder"_s, m_dir.filePath(u"seeds"_s)}, {u"trust"_s, true}});
+            QTRY_COMPARE(theirs->torrents()->rowCount(), 1);
+            theirs->add(u"magnet:?xt=urn:btih:%1&dn=second"_s.arg(QString(40, u'd')), {{u"start"_s, false}});
+            QTRY_COMPARE(theirs->torrents()->rowCount(), 2);
+        }
+        const QString application = QCoreApplication::applicationName();
+        QVERIFY(QDir(place.filePath(u"theirs"_s)).rename(application, u"qBittorrent"_s));
+        const auto everything = [&]
+        {
+            QMap<QString, QByteArray> all;
+            QDirIterator files {place.filePath(u"theirs/qBittorrent"_s), QDir::Files, QDirIterator::Subdirectories};
+            while (files.hasNext())
+            {
+                QFile file {files.next()};
+                // Python, asked by them for their plugins, may still be writing its own.
+                if (!file.fileName().contains(u"__pycache__"_s) && file.open(QIODevice::ReadOnly))
+                    all.insert(file.fileName(), file.readAll());
+            }
+            return all;
+        };
+        const auto before = everything();
+        QVERIFY(before.size() >= 3);
+
+        {
+            const auto ours = open(u"ours"_s);
+            QVERIFY(ours->otherProgram(place.filePath(u"nowhere"_s)).isEmpty());
+            const QVariantMap found = ours->otherProgram(place.filePath(u"theirs"_s));
+            QCOMPARE(found.value(u"torrents"_s).toInt(), theirDatabase ? -1 : 2);
+            QCOMPARE(found.value(u"categories"_s).toInt(), 1);
+            QCOMPARE(ours->takeOver({{u"from"_s, place.filePath(u"theirs"_s)}, {u"torrents"_s, true}, {u"categories"_s, true}, {u"settings"_s, true}}), QString());
+            QCOMPARE(ours->torrents()->rowCount(), 0); // not before the next start
+        }
+        for (int start = 0; start < 2; ++start)
+        {
+            const auto ours = open(u"ours"_s);
+            QTRY_COMPARE(ours->torrents()->rowCount(), 2);
+            const auto of = [&](const QString &wanted)
+            {
+                for (int row = 0; row < 2; ++row)
+                {
+                    if (ours->torrents()->at(row).name == wanted)
+                        return ours->torrents()->at(row);
+                }
+                return Torrent {};
+            };
+            QTRY_COMPARE(of(u"sample.bin"_s).state, Torrent::State::Completed); // the resume data is looked at first
+            const Torrent sample = of(u"sample.bin"_s);
+            QCOMPARE(sample.category, u"Films"_s);
+            QCOMPARE(sample.progress, 1.0); // what was there is not checked or loaded again
+            QCOMPARE(of(u"second"_s).state, Torrent::State::Stopped);
+            QCOMPARE(ours->settings().value(u"downloadLimit"_s).toInt(), 321);
+        }
+        const auto after = everything();
+        QVERIFY2(after.keys() == before.keys(), qPrintable(after.keys().join(u'\n')));
+        for (const auto &[file, content] : before.asKeyValueRange())
+            QVERIFY2(after.value(file) == content, qPrintable(file + u'\n' + QString::fromLatin1(content.toPercentEncoding(" {}/:\"=")) + u'\n' + QString::fromLatin1(after.value(file).toPercentEncoding(" {}/:\"="))));
     }
 
     void aSecondSourceGivesItsTrackers()

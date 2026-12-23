@@ -16,6 +16,7 @@
 #include "base/utils/os.h"
 #include "base/utils/password.h"
 #include "base/version.h"
+#include "takeover.h"
 
 using namespace Qt::Literals;
 
@@ -128,4 +129,14 @@ bool QbtEngine::unlock(const QString &password)
     Preferences::instance()->setUILocked(false);
     emit lockedChanged();
     return true;
+}
+
+QVariantMap QbtEngine::otherProgram(const QString &folder) const
+{
+    return TakeOver::find(folder);
+}
+
+QString QbtEngine::takeOver(const QVariantMap &wanted)
+{
+    return TakeOver::ask(wanted) ? QString() : tr("Nothing can be written into %1").arg(m_folder);
 }

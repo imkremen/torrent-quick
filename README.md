@@ -3,21 +3,23 @@
 A torrent client with a window in Qt Quick that is meant to look at home on Windows, macOS and Linux.
 The engine is the one of qBittorrent 5.3.1, taken as it is; the window is new. Not made by, nor connected with, the qBittorrent project.
 
-- Adds torrent files, magnet links and addresses: by the + button, by dropping them on the window or on the command line
-- Start, stop, remove, with or without the downloaded files
-- Files of a torrent as a tree: what to download and what first, also before it starts
-- Menu of a torrent: move, rename, check again, queue, order of download, copy the magnet link, save the torrent file
-- Categories and tags, as filters at the side too
-- Icon beside the clock: second pair of speed limits, pause everything, tell when a download has finished; closing the window can leave the program running there
-- A second start hands its torrents over to the one that runs
-- Place of the window, columns and their order are kept
-- Settings: folder, speeds, downloads at a time, ratio, port, ways to find peers
+- Adds torrent files, magnet links, hashes and addresses: by the + button, by dropping them on the window or on the command line; watches folders; makes torrents
+- Everything about a torrent: pieces, trackers, peers, web seeds, speed graph, files as a tree with priorities
+- Whole menu of a torrent, categories, tags, queue, limits
+- RSS with rules for downloading, and search with the plugins of qBittorrent (needs Python)
+- All settings of the engine on nine pages, with a search over them
+- The web interface of qBittorrent, off until it is turned on
+- Icon beside the clock, notifications, log, statistics, a password for the window, sleep or switch off when all is done
+- Takes over torrents, categories, feeds, rules and settings of an installed qBittorrent, without changing anything there
+- English and Ukrainian
 - Order, search, filters, columns that can be moved, resized (double click: usual width) and hidden (right click on a title)
-- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O opens torrent files, Ctrl+Shift+O adds links, Ctrl+Shift+P pauses everything, F2 renames, Ctrl+Q quits, Ctrl+comma opens the settings, Ctrl+F searches, Delete removes
+- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O opens torrent files, Ctrl+Shift+O adds links, Ctrl+Shift+P pauses everything, F2 renames, Ctrl+Q quits, Ctrl+comma opens the settings, Ctrl+L locks the window, Alt+1 to 3 switches between torrents, RSS and search, Ctrl+F searches, Delete removes
 - Light and dark as in the system; the accent colour of the system on Windows and macOS
 - On Windows 11: Mica behind the panels and the Segoe UI Variable font
 
-Settings and torrents are kept under its own name, apart from an installed qBittorrent.
+Settings and torrents are kept under its own name, apart from an installed qBittorrent. A folder `profile` beside the program makes it portable.
+
+Do not let this program and qBittorrent work on the same torrents at the same time: both would write into the same files.
 
 ## Build
 
@@ -44,6 +46,16 @@ In the UCRT64 shell of [MSYS2](https://www.msys2.org):
 
 The last line makes `dist/torrent-quick`, a folder that runs on its own.
 
+### Packages for Linux and macOS
+
+`tools/package-linux.sh` makes a `.deb` for the release it was built on, `tools/package-macos.sh` a `.dmg` that is signed for this computer only. The one for macOS has not been tried yet.
+
+### Languages
+
+    lupdate -locations none -no-obsolete src qml -ts i18n/torrent-quick_uk.ts
+
+puts new texts into a file for translators; Qt Linguist opens it. Another language is another file there.
+
 ## How it is put together
 
 - `engine` — qBittorrent as a git submodule. Only its `src/base` is built, and nothing in it is changed. For a newer release, check out its tag there and run the tests.
@@ -51,6 +63,8 @@ The last line makes `dist/torrent-quick`, a folder that runs on its own.
 - `src/torrentmodel` — filter, search and order in one model. QSortFilterProxyModel took about 700–1000 ms for one update of 20,000 torrents, this one needs 1–6 ms, and the window some 10–35 ms to show it.
 - `src/backdrop` — what only Windows 11 needs
 - `src/tray`, `src/handover`, `src/memory` — icon beside the clock, second start, what the window remembers
+- `src/qbtsettings` — the list of all settings, from which the window draws its pages; `src/qbtfeeds`, `src/qbtfinder` — RSS and search; `src/host` — what the engine expects of a program around it
+- `src/takeover` — brings torrents of an installed qBittorrent; `src/desktop` — start with the computer, file associations
 - `src/filemodel` — the files of a torrent as a tree
 - `src/rowselection` — selection of whole rows
 - `qml/Look.qml` — all colours and measures of the three looks
@@ -58,7 +72,7 @@ The last line makes `dist/torrent-quick`, a folder that runs on its own.
 
 ## Not done or not known
 
-- What is still missing next to qBittorrent is in [PLAN.md](PLAN.md): trackers, peers, RSS, search and more. Settings that the window does not have can be changed in `qBittorrent.conf` (`qBittorrent.ini` on Windows and macOS) in the settings folder.
+- What is still missing next to qBittorrent is listed in [PLAN.md](PLAN.md).
 - Not yet built or looked at on macOS. The Windows program is not signed and has no installer.
 - Other clients see it as qBittorrent, since the engine says so.
 - When the program is killed or the system ends it by a signal, the last progress is not saved at once; torrents are then checked again.

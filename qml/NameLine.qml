@@ -20,7 +20,7 @@ Item {
     LookField {
         id: field
         anchors { left: parent.left; leftMargin: 178; right: parent.right }
-        Accessible.name: line.name
+        spoken: line.name
         onTextEdited: line.edited()
     }
     Text { id: note; visible: !!line.hint; anchors { left: field.left; right: parent.right; top: field.bottom; topMargin: 4 } text: line.hint; color: Look.dim; font.pixelSize: Look.textSize - 1; wrapMode: Text.Wrap }

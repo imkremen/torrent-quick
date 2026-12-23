@@ -30,6 +30,7 @@ LookDialog {
         const look = qsTr("Look"), start = qsTr("Start and end"), tray = qsTr("Icon beside the clock"), list = qsTr("List"), ask = qsTr("Questions")
         const click = choices([qsTr("starts or stops it"), qsTr("opens the file"), qsTr("opens its folder"), qsTr("opens its options"), qsTr("does nothing")])
         return [
+            line(look, "language", "choice", qsTr("Language"), "", { choices: desktop.languages(), hint: qsTr("After the next start") }),
             line(look, "scheme", "choice", qsTr("Colours"), "", { choices: [{ value: "", text: qsTr("as the system") }, { value: "light", text: qsTr("light") }, { value: "dark", text: qsTr("dark") }] }),
             line(look, "titleSpeed", "switch", qsTr("Speeds in the title of the window"), false),
             line(look, "freeSpace", "switch", qsTr("Free room on the disk at the foot of the window"), false),
@@ -96,7 +97,7 @@ LookDialog {
         objectName: "settingSearch"
         width: parent.width
         placeholderText: qsTr("Search in the settings")
-        Accessible.name: placeholderText
+        spoken: placeholderText
     }
     Row {
         width: parent.width

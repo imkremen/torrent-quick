@@ -40,6 +40,7 @@
 #include "host.h"
 #include "options.h"
 #include "qbtfeeds.h"
+#include "takeover.h"
 #include "qbtfinder.h"
 
 using namespace Qt::Literals;
@@ -127,6 +128,7 @@ QbtEngine::QbtEngine(const QString &profile, const QString &configuration, QObje
     connect(Logger::instance(), &Logger::newLogMessage, this, written);
     connect(Logger::instance(), &Logger::newLogPeer, this, written);
     m_host = new Host; // before the session, whose first words belong into the log
+    TakeOver::carryOut();
     BitTorrent::Session::initInstance();
 
     // Changes come in flocks; the window hears of them together.

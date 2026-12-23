@@ -62,5 +62,5 @@ LookDialog {
     ChoiceLine { id: pex; enabled: !root.before.private; name: qsTr("PeX"); choices: root.mixed("pex", root.yesNo) }
     ChoiceLine { id: lsd; enabled: !root.before.private; name: qsTr("Local network"); choices: root.mixed("lsd", root.yesNo) }
     Heading { text: qsTr("Comment") }
-    LookArea { id: comment; width: parent.width; height: 70 }
+    LookArea { id: comment; name: qsTr("Comment"); width: parent.width; height: 70 }
 }

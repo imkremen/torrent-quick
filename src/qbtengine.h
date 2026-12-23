@@ -70,6 +70,8 @@ public:
     void finishWith(const QString &action) override;
     void mergeTrackers() override;
     void addInside(int id) override;
+    QVariantMap otherProgram(const QString &folder) const override;
+    QString takeOver(const QVariantMap &wanted) override;
     bool isLocked() const override;
     bool hasPassword() const override;
     void setPassword(const QString &password) override;
