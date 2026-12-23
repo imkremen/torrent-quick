@@ -261,6 +261,8 @@ QString TorrentModel::stateName(const Torrent::State state)
     case Torrent::State::Stalled: return tr("Stalled");
     case Torrent::State::Checking: return tr("Checking");
     case Torrent::State::Error: return tr("Error");
+    case Torrent::State::Metadata: return tr("Metadata");
+    case Torrent::State::Moving: return tr("Moving");
     }
     return {};
 }
@@ -291,7 +293,7 @@ QString TorrentModel::text(const Torrent &torrent, const int column) const
     switch (column)
     {
     case Name: return torrent.name;
-    case Size: return bytes(torrent.size);
+    case Size: return torrent.size > 0 ? bytes(torrent.size) : QString(); // not known before the details have come
     // Rounded down: 100 % must mean that nothing is missing.
     case Progress: return QLocale().toString(std::floor(torrent.progress * 1000) / 10, 'f', torrent.progress >= 1 ? 0 : 1) + u'%';
     case Status: return stateName(torrent.state);

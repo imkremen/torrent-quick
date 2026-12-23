@@ -1,33 +1,46 @@
 # torrent-quick (working name)
 
-A trial: can Qt Quick show a list of torrents as well as Qt Widgets do, and look at home on Windows, macOS and Linux?
-There is no engine yet. The torrents are made up by `src/demo.cpp`; qBittorrent's `src/base` is meant to take its place.
+A torrent client with a window in Qt Quick that is meant to look at home on Windows, macOS and Linux.
+The engine is the one of qBittorrent 5.3.1, taken as it is; the window is new. Not made by, nor connected with, the qBittorrent project.
 
+- Adds torrent files, magnet links and addresses: by the + button, by dropping them on the window or on the command line
+- Start, stop, remove, with or without the downloaded files
 - Order, search, filters, columns that can be moved, resized (double click: usual width) and hidden (right click on a title)
-- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+F searches, Delete removes
-- Light and dark as in the system, at once when it changes; the accent colour of the system on Windows and macOS
+- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O adds, Ctrl+F searches, Delete removes
+- Light and dark as in the system; the accent colour of the system on Windows and macOS
+
+Settings and torrents are kept under its own name, apart from an installed qBittorrent.
 
 ## Build
 
-Needs CMake, a C++20 compiler and Qt 6.10 with Quick, Quick Controls and Svg.
+Needs CMake, a C++20 compiler, Qt 6.10 (Quick, Quick Controls, Svg, Sql, Xml, Linguist Tools), libtorrent-rasterbar 2.0.10, Boost, OpenSSL and zlib.
 
+    git submodule update --init
     cmake -S . -B build && cmake --build build
-    ./build/torrent-quick --count 20000
-    ./build/torrent-quick --look mac --scheme light     # fluent, mac or plain
-    ./build/torrent-quick --measure                     # speed of the list
+    ./build/torrent-quick
+    ./build/torrent-quick --profile some/folder          # keep everything in one folder
+    ./build/torrent-quick --demo 20000 --look mac        # made-up torrents, no engine; fluent, mac or plain
+    ./build/torrent-quick --measure                      # speed of the list
     ctest --test-dir build
+
+`-DENGINE=OFF` builds the window alone, with made-up torrents, in seconds.
 
 ## How it is put together
 
+- `engine` — qBittorrent as a git submodule. Only its `src/base` is built, and nothing in it is changed. For a newer release, check out its tag there and run the tests.
+- `src/engine` — what the window needs of an engine; `src/qbtengine` is the real one, `src/demo` pretends
 - `src/torrentmodel` — filter, search and order in one model. QSortFilterProxyModel took about 700–1000 ms for one update of 20,000 torrents, this one about 6 ms.
 - `src/rowselection` — selection of whole rows
-- `qml/Look.qml` — all colours and measures of the three looks; no other file names a colour
-- `test/tst_window.cpp` — uses the real window with mouse and keyboard
+- `qml/Look.qml` — all colours and measures of the three looks
+- `test/tst_window` uses the window with mouse and keyboard; `test/tst_engine` downloads from a second client over 127.0.0.1
 
 ## Not done or not known
 
-- Not yet built or looked at on Windows and macOS; Mica is missing.
-- Widths and order of columns are not kept between starts.
-- Accessibility has not been tried with a screen reader.
+- No window yet for settings, files of a torrent, trackers, peers, categories, RSS or search. Settings can be changed in `qBittorrent.conf` in the settings folder.
+- Not yet built or looked at on Windows and macOS.
+- Other clients see it as qBittorrent, since the engine says so.
+- When the program is killed or the system ends it by a signal, the last progress is not saved at once; torrents are then checked again.
+- A second start only says that the program is already running; it does not hand over its torrents.
+- Widths and order of columns are not kept between starts. No icon in the tray.
 
 License: GPL-3.0-or-later. The icons are the ones of qbittorrent-themes.

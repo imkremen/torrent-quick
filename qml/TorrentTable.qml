@@ -365,7 +365,7 @@ FocusScope {
         Text {
             anchors.centerIn: parent
             visible: table.rows === 0
-            text: root.torrents.search ? qsTr("Nothing found") : qsTr("No torrents here")
+            text: !root.engine.ready ? qsTr("Loading…") : root.torrents.search ? qsTr("Nothing found") : root.torrents.filter === 0 ? qsTr("No torrents yet. Drop a torrent file here or press +.") : qsTr("No torrents here")
             color: Look.dim
             font.pixelSize: Look.textSize + 2
         }

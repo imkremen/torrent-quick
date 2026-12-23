@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls.Basic
+import QtQuick.Dialogs
 import QtQuick.Layouts
 
 ApplicationWindow {
@@ -24,6 +25,7 @@ ApplicationWindow {
     }
 
     Shortcut { sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
+    Shortcut { sequences: [StandardKey.Open]; enabled: window.engine.ready; onActivated: adding.open() }
     Shortcut { sequences: [StandardKey.Delete]; enabled: table.activeFocus && window.engine.selection.count > 0; onActivated: sure.open() }
 
     RowLayout {
@@ -31,7 +33,7 @@ ApplicationWindow {
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
         spacing: 2
 
-        ToolAction { glyph: "list-add"; text: qsTr("Add"); onClicked: window.engine.add() }
+        ToolAction { glyph: "list-add"; text: qsTr("Add"); enabled: window.engine.ready; onClicked: adding.open() }
         ToolAction { glyph: "list-remove"; text: qsTr("Remove"); enabled: window.engine.selection.count > 0; onClicked: sure.open() }
         Rectangle { implicitWidth: 1; implicitHeight: 20; color: Look.line; Layout.leftMargin: 6; Layout.rightMargin: 6 }
         ToolAction { glyph: "torrent-start"; text: qsTr("Start"); enabled: window.engine.selection.count > 0; onClicked: window.engine.startSelected() }
@@ -111,59 +113,134 @@ ApplicationWindow {
         LookMenuItem { text: qsTr("Remove…"); onTriggered: sure.open() }
     }
 
-    Dialog {
-        id: sure
-        objectName: "sure"
-        anchors.centerIn: parent
-        width: 380
-        modal: true
-        padding: 20
+    LookDialog {
+        id: adding
+        objectName: "adding"
+        title: qsTr("Add torrents")
+        accept: qsTr("Add")
+        ready: source.text.trim().length > 0
+        onOpened: source.forceActiveFocus()
         onClosed: table.forceActiveFocus()
+        onAccepted: {
+            // A link to a line, so several can be pasted at once.
+            for (const one of source.text.split("\n"))
+                window.engine.add(one)
+            source.clear()
+        }
 
-        background: Rectangle { radius: Look.radius + 6; color: Look.raised; border.color: Look.line }
-        contentItem: Column {
-            spacing: 18
-            Text {
-                width: parent.width
-                text: qsTr("Remove %1 torrent(s) from the list?").arg(window.engine.selection.count)
+        ScrollView {
+            width: parent.width
+            height: 84
+            TextArea {
+                id: source
+                objectName: "source"
+                placeholderText: qsTr("Magnet links or addresses, one on a line")
+                placeholderTextColor: Look.dim
                 color: Look.text
-                wrapMode: Text.Wrap
-                font { pixelSize: Look.textSize + 2; weight: Font.DemiBold }
-            }
-            Row {
-                anchors.right: parent.right
-                spacing: 8
-                Repeater {
-                    model: [qsTr("Cancel"), qsTr("Remove")]
-                    AbstractButton {
-                        id: choice
-                        required property int index
-                        required property string modelData
-                        implicitWidth: 100
-                        implicitHeight: Look.control
-                        focus: index === 0
-                        Keys.onReturnPressed: clicked()
-                        onClicked: {
-                            if (index === 1)
-                                window.engine.removeSelected()
-                            sure.close()
-                        }
-                        background: Rectangle {
-                            radius: Look.buttonRadius
-                            color: choice.index === 1 ? Look.accent : Look.field
-                            border.color: choice.index === 1 ? "transparent" : Look.outline
-                            Rectangle { anchors.fill: parent; radius: parent.radius; color: choice.down ? Look.pressed : choice.hovered ? Look.hover : "transparent"; border { width: choice.visualFocus ? 2 : 0; color: Look.text } }
-                        }
-                        contentItem: Text {
-                            text: choice.modelData
-                            color: choice.index === 1 ? Look.accentInk : Look.text
-                            font.pixelSize: Look.textSize
-                            horizontalAlignment: Text.AlignHCenter
-                            verticalAlignment: Text.AlignVCenter
-                        }
-                    }
+                selectionColor: Look.accent
+                selectedTextColor: Look.accentInk
+                font.pixelSize: Look.textSize
+                wrapMode: TextEdit.WrapAnywhere
+                textFormat: TextEdit.PlainText
+                KeyNavigation.priority: KeyNavigation.BeforeItem
+                KeyNavigation.tab: choose
+                Keys.onReturnPressed: event => {
+                    if (event.modifiers & Qt.ShiftModifier || !adding.ready)
+                        event.accepted = false
+                    else
+                        adding.accept_()
                 }
+                background: Rectangle { radius: Look.radius; color: Look.field; border.width: source.activeFocus ? 2 : 1; border.color: source.activeFocus ? Look.accent : Look.outline }
             }
         }
+        LookButton {
+            id: choose
+            text: qsTr("Choose files…")
+            onClicked: files.open()
+        }
+    }
+
+    FileDialog {
+        id: files
+        fileMode: FileDialog.OpenFiles
+        nameFilters: [qsTr("Torrent files (*.torrent)"), qsTr("All files (*)")]
+        onAccepted: {
+            window.engine.addFiles(selectedFiles)
+            adding.close()
+        }
+    }
+
+    DropArea {
+        id: drop
+        anchors.fill: parent
+        onEntered: drag => drag.accepted = window.engine.ready && (drag.hasUrls || drag.hasText)
+        onDropped: drop => {
+            if (drop.hasUrls)
+                window.engine.addFiles(drop.urls)
+            else
+                window.engine.add(drop.text)
+        }
+        Rectangle {
+            anchors { fill: parent; margins: 6 }
+            visible: drop.containsDrag
+            radius: Look.radius + 6
+            color: Look.tint(Look.accent, 0.12)
+            border { width: 2; color: Look.accent }
+        }
+    }
+
+    LookDialog {
+        id: sure
+        objectName: "sure"
+        title: qsTr("Remove %1 torrent(s) from the list?").arg(window.engine.selection.count)
+        accept: qsTr("Remove")
+        onAboutToShow: withFiles.checked = false
+        onClosed: table.forceActiveFocus()
+        onAccepted: window.engine.removeSelected(withFiles.checked)
+
+        LookCheck {
+            id: withFiles
+            objectName: "withFiles"
+            text: qsTr("Delete the downloaded files too")
+        }
+    }
+
+    // Problems, one after the other, until they are closed.
+    Rectangle {
+        id: problem
+        objectName: "problem"
+
+        property var texts: []
+
+        anchors { horizontalCenter: parent.horizontalCenter; bottom: status.top; bottomMargin: 12 }
+        width: Math.min(parent.width - 40, message.implicitWidth + 64)
+        height: message.height + 20
+        visible: texts.length > 0
+        radius: Look.radius + 2
+        color: Look.raised
+        border.color: Look.states[7]
+
+        Connections {
+            target: window.engine
+            function onFailed(what) { problem.texts = problem.texts.concat([what]) }
+        }
+        Glyph { x: 12; anchors.verticalCenter: parent.verticalCenter; name: "error"; color: Look.states[7] }
+        Text {
+            id: message
+            x: 36
+            anchors.verticalCenter: parent.verticalCenter
+            width: Math.min(implicitWidth, problem.parent.width - 104)
+            text: problem.texts[0] ?? ""
+            textFormat: Text.PlainText
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            maximumLineCount: 4
+            elide: Text.ElideRight
+            color: Look.text
+            font.pixelSize: Look.textSize
+        }
+        TapHandler { onTapped: problem.texts = problem.texts.slice(1) }
+        HoverHandler { cursorShape: Qt.PointingHandCursor }
+        Accessible.role: Accessible.AlertMessage
+        Accessible.name: message.text
     }
 }

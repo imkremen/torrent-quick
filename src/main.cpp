@@ -1,3 +1,5 @@
+#include <memory>
+
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QGuiApplication>
@@ -8,6 +10,9 @@
 #include <QStyleHints>
 
 #include "demo.h"
+#ifdef WITH_ENGINE
+#include "qbtengine.h"
+#endif
 
 using namespace Qt::Literals;
 
@@ -55,22 +60,57 @@ int main(int argc, char *argv[])
     QQuickStyle::setStyle(u"Basic"_s);
 
     QCommandLineParser options;
-    options.setApplicationDescription(u"A trial of a torrent list in Qt Quick, with made-up torrents."_s);
+    options.setApplicationDescription(u"A torrent client in Qt Quick."_s);
     options.addHelpOption();
     options.addOptions({
-        {u"count"_s, u"How many torrents to make up."_s, u"number"_s, u"3000"_s},
+        {u"demo"_s, u"Show so many made-up torrents, without any engine."_s, u"number"_s},
+        {u"profile"_s, u"Keep settings and torrents in this folder."_s, u"folder"_s},
         {u"look"_s, u"fluent, mac or plain, in place of the one of the system."_s, u"name"_s},
         {u"scheme"_s, u"dark or light, in place of the one of the system."_s, u"name"_s},
         {u"shot"_s, u"Save a picture of the window and quit."_s, u"file"_s},
         {u"measure"_s, u"Measure the speed of the list and quit."_s}});
+    options.addPositionalArgument(u"torrents"_s, u"Torrent files, magnet links or addresses to add."_s, u"[torrents...]"_s);
     options.process(app);
 
     if (const QString scheme = options.value(u"scheme"_s); !scheme.isEmpty())
         app.styleHints()->setColorScheme(scheme == u"dark" ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 
-    Demo demo {options.value(u"count"_s).toInt()};
-    QQmlApplicationEngine engine;
-    engine.setInitialProperties({{u"engine"_s, QVariant::fromValue(&demo)}, {u"look"_s, options.value(u"look"_s)}, {u"scheme"_s, options.value(u"scheme"_s)}});
+    std::unique_ptr<Engine> torrents;
+#ifdef WITH_ENGINE
+    const bool pretend = options.isSet(u"demo"_s) || options.isSet(u"measure"_s);
+#else
+    const bool pretend = true;
+#endif
+    if (pretend)
+    {
+        torrents = std::make_unique<Demo>(options.isSet(u"demo"_s) ? options.value(u"demo"_s).toInt() : 3000);
+    }
+#ifdef WITH_ENGINE
+    else
+    {
+        try
+        {
+            torrents = std::make_unique<QbtEngine>(options.value(u"profile"_s));
+        }
+        catch (const std::exception &error)
+        {
+            qCritical("Cannot start: %s", error.what());
+            return 1;
+        }
+    }
+#endif
+    const auto addGiven = [&]
+    {
+        for (const QString &source : options.positionalArguments())
+            torrents->add(source);
+    };
+    if (torrents->ready())
+        addGiven();
+    else
+        QObject::connect(torrents.get(), &Engine::readyChanged, &app, addGiven);
+
+    QQmlApplicationEngine engine; // after the torrents, so that the window goes first at the end
+    engine.setInitialProperties({{u"engine"_s, QVariant::fromValue(torrents.get())}, {u"look"_s, options.value(u"look"_s)}, {u"scheme"_s, options.value(u"scheme"_s)}});
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("TorrentQuick", "Main");
     if (engine.rootObjects().isEmpty())
@@ -79,12 +119,12 @@ int main(int argc, char *argv[])
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
     if (options.isSet(u"measure"_s))
     {
-        QTimer::singleShot(500, window, [&] { measure(window, demo); QCoreApplication::quit(); });
+        QTimer::singleShot(500, window, [&] { measure(window, static_cast<Demo &>(*torrents)); QCoreApplication::quit(); });
     }
     else if (const QString file = options.value(u"shot"_s); !file.isEmpty())
     {
-        demo.selection()->click(2, false, false);
-        demo.selection()->click(4, false, true);
+        torrents->selection()->click(2, false, false);
+        torrents->selection()->click(4, false, true);
         QTimer::singleShot(700, window, [=] { QCoreApplication::exit(window->grabWindow().save(file) ? 0 : 1); });
     }
     return app.exec();

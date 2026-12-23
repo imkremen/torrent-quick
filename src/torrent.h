@@ -10,7 +10,7 @@ struct Torrent
     QML_VALUE_TYPE(torrent)
 
 public:
-    enum class State { Downloading, Seeding, Completed, Stopped, Queued, Stalled, Checking, Error };
+    enum class State { Downloading, Seeding, Completed, Stopped, Queued, Stalled, Checking, Error, Metadata, Moving };
     Q_ENUM(State)
 
     int id = 0;

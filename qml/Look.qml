@@ -63,9 +63,9 @@ QtObject {
     readonly property int fast: 100
 
     readonly property var states: dark
-        ? ["#75CB89", "#88BCFF", "#D5A5FE", dim, "#D2B83E", "#D2B83E", "#3ACADB", "#FF9EA0"]
-        : ["#16723A", "#1E65AA", "#7B50A1", dim, "#746200", "#746200", "#006E78", "#A2454B"]
-    readonly property var stateIcons: ["downloading", "upload", "checked-completed", "stopped", "queued", "stalledDL", "force-recheck", "error"]
+        ? ["#75CB89", "#88BCFF", "#D5A5FE", dim, "#D2B83E", "#D2B83E", "#3ACADB", "#FF9EA0", "#D2B83E", text]
+        : ["#16723A", "#1E65AA", "#7B50A1", dim, "#746200", "#746200", "#006E78", "#A2454B", "#746200", text]
+    readonly property var stateIcons: ["downloading", "upload", "checked-completed", "stopped", "queued", "stalledDL", "force-recheck", "error", "queued", "set-location"]
 
     function tint(colour: color, strength: real): color {
         return Qt.rgba(colour.r, colour.g, colour.b, strength)

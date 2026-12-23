@@ -7,18 +7,16 @@ using namespace Qt::Literals;
 using State = Torrent::State;
 
 Demo::Demo(const int count, QObject *parent)
-    : QObject(parent)
+    : Engine(parent)
 {
     m_all.reserve(count);
     for (int i = 0; i < count; ++i)
         m_all.append(make());
-    publish();
+    show(m_all);
+    setReady();
     connect(&m_timer, &QTimer::timeout, this, &Demo::tick);
     m_timer.start(1000);
 }
-
-QString Demo::down() const { return TorrentModel::tr("%1/s").arg(TorrentModel::bytes(m_down)); }
-QString Demo::up() const { return TorrentModel::tr("%1/s").arg(TorrentModel::bytes(m_up)); }
 
 Torrent Demo::make()
 {
@@ -66,42 +64,28 @@ void Demo::tick()
         if (torrent.up > 0)
             torrent.up = std::max<qint64>(1'000, torrent.up + m_random.bounded(-50'000, 50'000));
     }
-    publish();
+    show(m_all);
 }
 
-void Demo::publish()
-{
-    m_model.update(m_all);
-    m_counts.assign(TorrentModel::FilterCount, 0);
-    m_down = m_up = 0;
-    for (const Torrent &torrent : std::as_const(m_all))
-    {
-        for (int filter = 0; filter < TorrentModel::FilterCount; ++filter)
-            m_counts[filter] += TorrentModel::passes(torrent, filter);
-        m_down += torrent.down;
-        m_up += torrent.up;
-    }
-    emit updated();
-}
-
-void Demo::add()
+void Demo::add(const QString &source)
 {
     m_all.append(make());
+    if (!source.isEmpty())
+        m_all.last().name = source;
     m_all.last().added = QDateTime::currentSecsSinceEpoch();
-    publish();
+    show(m_all);
 }
 
 void Demo::changeSelected(const std::function<void (Torrent &)> &change)
 {
-    QSet<int> ids;
-    for (const QModelIndex &index : m_selection.selectedRows())
-        ids.insert(m_model.at(index.row()).id);
+    const QList<int> selected = selectedIds();
+    const QSet<int> ids {selected.cbegin(), selected.cend()};
     for (Torrent &torrent : m_all)
     {
         if (ids.contains(torrent.id))
             change(torrent);
     }
-    publish();
+    show(m_all);
 }
 
 void Demo::startSelected()
@@ -124,28 +108,10 @@ void Demo::stopSelected()
     });
 }
 
-void Demo::removeSelected()
+void Demo::removeSelected(bool)
 {
-    QSet<int> ids;
-    for (const QModelIndex &index : m_selection.selectedRows())
-        ids.insert(m_model.at(index.row()).id);
+    const QList<int> selected = selectedIds();
+    const QSet<int> ids {selected.cbegin(), selected.cend()};
     m_all.removeIf([&](const Torrent &torrent) { return ids.contains(torrent.id); });
-    publish();
-}
-
-QVariantMap Demo::details(const int row) const
-{
-    if (row < 0 || row >= m_model.rowCount())
-        return {};
-    const Torrent &torrent = m_model.at(row);
-    const auto cell = [&](const int column) { return m_model.index(row, column).data().toString(); };
-    const auto or_ = [](const QString &text) { return text.isEmpty() ? u"—"_s : text; };
-    return {{u"name"_s, torrent.name}, {u"progress"_s, torrent.progress}, {u"state"_s, int(torrent.state)}
-        , {u"fields"_s, QVariantList {
-            QStringList {tr("Status"), cell(TorrentModel::Status)}, QStringList {tr("Size"), cell(TorrentModel::Size)}
-            , QStringList {tr("Done"), cell(TorrentModel::Progress)}, QStringList {tr("Time left"), or_(cell(TorrentModel::Eta))}
-            , QStringList {tr("Download"), or_(cell(TorrentModel::Down))}, QStringList {tr("Upload"), or_(cell(TorrentModel::Up))}
-            , QStringList {tr("Seeds"), cell(TorrentModel::Seeds)}, QStringList {tr("Peers"), cell(TorrentModel::Peers)}
-            , QStringList {tr("Ratio"), cell(TorrentModel::Ratio)}, QStringList {tr("Category"), or_(cell(TorrentModel::Category))}
-            , QStringList {tr("Added"), cell(TorrentModel::Added)}}}};
+    show(m_all);
 }

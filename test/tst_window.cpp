@@ -40,6 +40,15 @@ class TestWindow final : public QObject
         return rows;
     }
     QString name(const int row) const { return m_demo->torrents()->index(row, 0).data().toString(); }
+    /** Saves a picture into the folder of TORRENT_QUICK_SHOTS, to look at by eye. */
+    void shot(const QString &name) const
+    {
+        if (const QString folder = qEnvironmentVariable("TORRENT_QUICK_SHOTS"); !folder.isEmpty())
+        {
+            QTest::qWait(200);
+            QVERIFY(m_window->grabWindow().save(folder + u'/' + name + u".png"_s));
+        }
+    }
     int columnWidth(const int column) const
     {
         qreal width = 0;
@@ -58,7 +67,7 @@ private slots:
     {
         m_demo = std::make_unique<Demo>(500);
         m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_engine->setInitialProperties({{u"engine"_s, QVariant::fromValue(m_demo.get())}, {u"look"_s, u"fluent"_s}, {u"scheme"_s, u"dark"_s}});
+        m_engine->setInitialProperties({{u"engine"_s, QVariant::fromValue<Engine *>(m_demo.get())}, {u"look"_s, u"fluent"_s}, {u"scheme"_s, u"dark"_s}});
         m_engine->loadFromModule("TorrentQuick", "Main");
         QVERIFY(!m_engine->rootObjects().isEmpty());
         m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().first());
@@ -81,10 +90,10 @@ private slots:
         m_demo->torrents()->orderBy(TorrentModel::Down);
         for (int i = 0; i < 5; ++i)
             m_demo->tick();
-        m_demo->add();
+        m_demo->add({});
         m_demo->torrents()->setFilter(TorrentModel::Seeding);
         m_demo->selection()->all();
-        m_demo->removeSelected();
+        m_demo->removeSelected(false);
         QCOMPARE(m_demo->torrents()->rowCount(), 0);
         m_demo->torrents()->setFilter(TorrentModel::All);
         QVERIFY(m_demo->torrents()->rowCount() > 0);
@@ -244,11 +253,45 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Delete);
         QObject *sure = m_window->findChild<QObject *>(u"sure"_s);
         QTRY_VERIFY(sure->property("opened").toBool());
+        QVERIFY(!m_window->findChild<QObject *>(u"withFiles"_s)->property("checked").toBool());
         QTest::keyClick(m_window, Qt::Key_Escape);
         QTRY_VERIFY(!sure->property("visible").toBool());
         QCOMPARE(m_demo->torrents()->rowCount(), 500);
-        m_demo->removeSelected();
+        QTest::keyClick(m_window, Qt::Key_Delete);
+        QTRY_VERIFY(sure->property("opened").toBool());
+        shot(u"remove"_s);
+        QMetaObject::invokeMethod(sure, "accept_");
         QCOMPARE(m_demo->torrents()->rowCount(), 497);
+    }
+
+    void linksAreAdded()
+    {
+        QTest::keyClick(m_window, Qt::Key_O, Qt::ControlModifier);
+        QObject *adding = m_window->findChild<QObject *>(u"adding"_s);
+        QTRY_VERIFY(adding->property("opened").toBool());
+        QTest::keyClick(m_window, Qt::Key_Return); // nothing typed yet
+        QVERIFY(adding->property("opened").toBool());
+        m_window->findChild<QObject *>(u"source"_s)->setProperty("text", u"magnet:one\nmagnet:two\n"_s);
+        shot(u"add"_s);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(!adding->property("visible").toBool());
+        QTRY_VERIFY(m_demo->torrents()->rowCount() >= 502);
+    }
+
+    void problemsAreShown()
+    {
+        auto *problem = m_window->findChild<QQuickItem *>(u"problem"_s);
+        QVERIFY(!problem->isVisible());
+        emit m_demo->failed(u"first"_s);
+        emit m_demo->failed(u"second"_s);
+        QVERIFY(problem->isVisible());
+        shot(u"problem"_s);
+        for (int i = 0; i < 2; ++i)
+        {
+            QTest::qWait(20);
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, problem->mapToScene(QPointF(20, 10)).toPoint());
+        }
+        QTRY_VERIFY(!problem->isVisible());
     }
 
     void scrollingStaysAtUpdates()
