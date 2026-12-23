@@ -1,0 +1,91 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+/** What can be done with the selected torrents. */
+LookMenu {
+    id: root
+
+    required property Engine engine
+    readonly property bool one: engine.selection.count === 1
+    /** As they are when the menu opens. */
+    property var now: ({ tags: {} })
+
+    /** Something that needs a question first: remove, rename, move, export, category, tag. */
+    signal asked(what: string)
+
+    onAboutToShow: now = engine.optionsOfSelected()
+
+    component Option: LookMenuItem {
+        property string name
+        ticks: true
+        tick: root.now?.[name] ?? 0
+        onTriggered: root.engine.setOption(name, tick !== 2)
+    }
+
+    LookMenuItem { text: qsTr("Start"); onTriggered: root.engine.startSelected() }
+    LookMenuItem { text: qsTr("Start without waiting"); onTriggered: root.engine.act(Engine.ForceStart) }
+    LookMenuItem { text: qsTr("Stop"); onTriggered: root.engine.stopSelected() }
+    LookMenuItem { text: qsTr("Remove…"); onTriggered: root.asked("remove") }
+    LookSeparator {}
+    LookMenuItem { text: qsTr("Open the folder"); onTriggered: root.engine.openFolder() }
+    LookMenuItem { text: qsTr("Move the files…"); onTriggered: root.asked("move") }
+    LookMenuItem { text: qsTr("Rename…"); enabled: root.one; onTriggered: root.asked("rename") }
+    LookSeparator {}
+    LookMenu {
+        id: categories
+        objectName: "categoryMenu"
+        title: qsTr("Category")
+        LookMenuItem { text: qsTr("New…"); ticks: true; onTriggered: root.asked("category") }
+        LookSeparator {}
+        Repeater {
+            model: root.engine.categories.map(one => one.name)
+            LookMenuItem {
+                required property string modelData
+                text: modelData || qsTr("None")
+                ticks: true
+                tick: root.now?.category === modelData ? 2 : 0
+                onTriggered: root.engine.setCategory(modelData)
+            }
+        }
+    }
+    LookMenu {
+        id: tags
+        objectName: "tagMenu"
+        title: qsTr("Tags")
+        LookMenuItem { text: qsTr("New…"); ticks: true; onTriggered: root.asked("tag") }
+        LookSeparator { visible: root.engine.tags.length > 1; height: visible ? implicitHeight : 0 }
+        Repeater {
+            model: root.engine.tags.map(one => one.name).slice(1)
+            LookMenuItem {
+                required property string modelData
+                text: modelData
+                ticks: true
+                tick: root.now?.tags?.[modelData] ?? 0
+                onTriggered: root.engine.setTag(modelData, tick !== 2)
+            }
+        }
+    }
+    LookMenu {
+        title: qsTr("Download")
+        Option { name: "sequential"; text: qsTr("In the order of the file") }
+        Option { name: "firstLast"; text: qsTr("Beginning and end of files first") }
+        Option { name: "superSeeding"; text: qsTr("Super seeding") }
+        Option { name: "managed"; text: qsTr("Folder follows the category") }
+        LookSeparator {}
+        LookMenuItem { text: qsTr("First in the queue"); ticks: true; enabled: root.now?.queueing ?? false; onTriggered: root.engine.act(Engine.QueueTop) }
+        LookMenuItem { text: qsTr("Earlier in the queue"); ticks: true; enabled: root.now?.queueing ?? false; onTriggered: root.engine.act(Engine.QueueUp) }
+        LookMenuItem { text: qsTr("Later in the queue"); ticks: true; enabled: root.now?.queueing ?? false; onTriggered: root.engine.act(Engine.QueueDown) }
+        LookMenuItem { text: qsTr("Last in the queue"); ticks: true; enabled: root.now?.queueing ?? false; onTriggered: root.engine.act(Engine.QueueBottom) }
+    }
+    LookSeparator {}
+    LookMenuItem { text: qsTr("Check the files again"); enabled: root.now?.metadata ?? false; onTriggered: root.engine.act(Engine.Recheck) }
+    LookMenuItem { text: qsTr("Ask the trackers again"); onTriggered: root.engine.act(Engine.Reannounce) }
+    LookSeparator {}
+    LookMenu {
+        title: qsTr("Copy")
+        LookMenuItem { text: qsTr("Name"); onTriggered: root.engine.copy("name") }
+        LookMenuItem { text: qsTr("Hash"); onTriggered: root.engine.copy("hash") }
+        LookMenuItem { text: qsTr("Magnet link"); onTriggered: root.engine.copy("magnet") }
+    }
+    LookMenuItem { text: qsTr("Save the torrent file…"); enabled: root.now?.metadata ?? false; onTriggered: root.asked("export") }
+}

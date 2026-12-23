@@ -8,6 +8,7 @@ Item {
     required property Engine engine
     property var torrent: ({})
     property bool showFiles: false
+    property var heights: ({ about: 170, files: 300 })
 
     function refresh() {
         torrent = engine.details(engine.selection.currentRow)

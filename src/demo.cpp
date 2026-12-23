@@ -10,7 +10,7 @@ using State = Torrent::State;
 Demo::Demo(const int count, QObject *parent)
     : Engine(parent)
 {
-    m_settings = {{u"folder"_s, QDir::homePath()}, {u"downloadLimit"_s, 0}, {u"uploadLimit"_s, 0}, {u"port"_s, 6881}, {u"forwarding"_s, true}
+    m_settings = {{u"folder"_s, QDir::homePath()}, {u"downloadLimit"_s, 0}, {u"uploadLimit"_s, 0}, {u"slowDownload"_s, 10}, {u"slowUpload"_s, 10}, {u"port"_s, 6881}, {u"forwarding"_s, true}
         , {u"dht"_s, true}, {u"pex"_s, true}, {u"lsd"_s, true}, {u"ratio"_s, 0.0}, {u"active"_s, 0}};
     m_all.reserve(count);
     for (int i = 0; i < count; ++i)
@@ -45,6 +45,8 @@ Torrent Demo::make()
         torrent.down = m_random.bounded(20'000, 900'000);
     if (torrent.state == State::Seeding || torrent.state == State::Downloading)
         torrent.up = m_random.bounded(3) ? m_random.bounded(1'000, 60'000) : 0;
+    if (torrent.id % 7 == 0)
+        torrent.tags.append(u"keep"_s);
     torrent.ratio = m_random.bounded(4.0);
     torrent.added = QDateTime(QDate(2026, 12, 23), QTime(15, 0)).toSecsSinceEpoch() - m_random.bounded(200 * 86400);
     return torrent;
@@ -52,6 +54,8 @@ Torrent Demo::make()
 
 void Demo::tick()
 {
+    if (m_paused)
+        return;
     for (Torrent &torrent : m_all)
     {
         if (torrent.state == State::Downloading)
@@ -62,6 +66,7 @@ void Demo::tick()
             {
                 torrent.state = State::Seeding;
                 torrent.down = 0;
+                emit finished(torrent.name);
             }
         }
         if (torrent.up > 0)
@@ -165,3 +170,119 @@ QString Demo::apply(const QVariantMap &settings)
     m_settings = settings;
     return {};
 }
+
+void Demo::act(const Engine::Action action)
+{
+    if (action == ForceStart)
+        startSelected();
+    if (action == Recheck)
+        changeSelected([](Torrent &torrent) { torrent.state = State::Checking; });
+}
+
+QVariantMap Demo::optionsOfSelected() const
+{
+    const QList<int> ids = selectedIds();
+    const auto some = [&](const auto &has)
+    {
+        const auto count = std::ranges::count_if(ids, has);
+        return count == 0 ? 0 : count == ids.size() ? 2 : 1;
+    };
+    QVariantMap result {{u"metadata"_s, true}, {u"queueing"_s, m_settings.value(u"active"_s).toInt() > 0}};
+    for (const QString &name : {u"sequential"_s, u"firstLast"_s, u"superSeeding"_s, u"managed"_s})
+        result.insert(name, some([&](const int id) { return m_options.value(name).contains(id); }));
+    QList<Torrent> chosen;
+    std::ranges::copy_if(m_all, std::back_inserter(chosen), [&](const Torrent &torrent) { return ids.contains(torrent.id); });
+    QVariantMap tags;
+    for (const QString &tag : m_tags)
+    {
+        const auto count = std::ranges::count_if(chosen, [&](const Torrent &torrent) { return torrent.tags.contains(tag); });
+        tags.insert(tag, count == 0 ? 0 : count == chosen.size() ? 2 : 1);
+    }
+    result.insert(u"tags"_s, tags);
+    if (!chosen.isEmpty() && std::ranges::all_of(chosen, [&](const Torrent &torrent) { return torrent.category == chosen.first().category; }))
+        result.insert(u"category"_s, chosen.first().category);
+    return result;
+}
+
+void Demo::setOption(const QString &name, const bool on)
+{
+    for (const int id : selectedIds())
+        on ? void(m_options[name].insert(id)) : void(m_options[name].remove(id));
+}
+
+void Demo::rename(const QString &name)
+{
+    const int id = torrents()->at(selection()->currentRow()).id;
+    std::ranges::find(m_all, id, &Torrent::id)->name = name;
+    show(m_all);
+}
+
+void Demo::moveTo(const QString &) {}
+void Demo::exportTo(const QString &) {}
+void Demo::setCategory(const QString &name) { changeSelected([&](Torrent &torrent) { torrent.category = name; }); }
+
+void Demo::setTag(const QString &name, const bool on)
+{
+    changeSelected([&](Torrent &torrent)
+    {
+        torrent.tags.removeAll(name);
+        if (on)
+            torrent.tags.append(name);
+    });
+}
+
+QString Demo::putCategory(const QString &name, const QString &folder)
+{
+    m_categories.insert(name, folder);
+    show(m_all);
+    return {};
+}
+
+QString Demo::categoryFolder(const QString &name) const { return m_categories.value(name); }
+
+void Demo::removeCategory(const QString &name)
+{
+    m_categories.remove(name);
+    for (Torrent &torrent : m_all)
+    {
+        if (torrent.category == name)
+            torrent.category.clear();
+    }
+    show(m_all);
+}
+
+QString Demo::addTag(const QString &name)
+{
+    if (!m_tags.contains(name))
+        m_tags.append(name);
+    show(m_all);
+    return {};
+}
+
+void Demo::removeTag(const QString &name)
+{
+    m_tags.removeAll(name);
+    for (Torrent &torrent : m_all)
+        torrent.tags.removeAll(name);
+    show(m_all);
+}
+
+bool Demo::isPaused() const { return m_paused; }
+bool Demo::isSlow() const { return m_slow; }
+
+void Demo::setPaused(const bool paused)
+{
+    m_paused = paused;
+    emit modeChanged();
+}
+
+void Demo::setSlow(const bool slow)
+{
+    m_slow = slow;
+    emit modeChanged();
+}
+
+QStringList Demo::categoryNames() const { return m_categories.keys(); }
+QStringList Demo::tagNames() const { return m_tags; }
+QString Demo::textOf(const int id, const QString &what) const { return what + u' ' + QString::number(id); }
+QString Demo::contentOf(int) const { return QDir::homePath(); }

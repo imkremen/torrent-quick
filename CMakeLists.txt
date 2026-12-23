@@ -7,7 +7,7 @@ if (NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release)
 endif()
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Svg Test)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Network Quick QuickControls2 Svg Test Widgets)
 qt_standard_project_setup(REQUIRES 6.10)
 
 file(GLOB icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS icons/*.svg)
@@ -41,6 +41,7 @@ qt_add_qml_module(window
         src/torrentmodel.h src/torrentmodel.cpp
         src/rowselection.h src/rowselection.cpp
         src/filemodel.h src/filemodel.cpp
+        src/memory.h src/memory.cpp
         src/engine.h src/engine.cpp
         src/demo.h src/demo.cpp
     QML_FILES
@@ -48,6 +49,7 @@ qt_add_qml_module(window
         qml/Filters.qml qml/TorrentTable.qml qml/Details.qml qml/Bar.qml qml/LookMenu.qml qml/LookMenuItem.qml
         qml/LookDialog.qml qml/LookButton.qml qml/LookCheck.qml
         qml/LookField.qml qml/Tick.qml qml/Files.qml qml/Settings.qml qml/SettingsLine.qml
+        qml/TorrentMenu.qml qml/NameDialog.qml qml/LookSeparator.qml
     RESOURCES ${icons}
 )
 target_include_directories(window PUBLIC src)
@@ -60,7 +62,7 @@ if (ENGINE)
     target_link_libraries(qbtengine PUBLIC window PRIVATE qbt_base)
 endif()
 
-qt_add_executable(torrent-quick src/main.cpp src/backdrop.h src/backdrop.cpp)
+qt_add_executable(torrent-quick src/main.cpp src/backdrop.h src/backdrop.cpp src/handover.h src/handover.cpp src/tray.h src/tray.cpp)
 qt_add_resources(torrent-quick app PREFIX / FILES app/torrent-quick.svg)
 if (WIN32)
     enable_language(RC)
@@ -68,15 +70,15 @@ if (WIN32)
     target_link_libraries(torrent-quick PRIVATE dwmapi)
 endif()
 set_target_properties(torrent-quick PROPERTIES WIN32_EXECUTABLE TRUE MACOSX_BUNDLE TRUE)
-target_link_libraries(torrent-quick PRIVATE window windowplugin)
+target_link_libraries(torrent-quick PRIVATE window windowplugin Qt6::Network Qt6::Svg Qt6::Widgets)
 if (ENGINE)
     target_compile_definitions(torrent-quick PRIVATE WITH_ENGINE)
     target_link_libraries(torrent-quick PRIVATE qbtengine)
 endif()
 
 enable_testing()
-qt_add_executable(tst_window test/tst_window.cpp)
-target_link_libraries(tst_window PRIVATE window windowplugin Qt6::Test)
+qt_add_executable(tst_window test/tst_window.cpp src/handover.h src/handover.cpp)
+target_link_libraries(tst_window PRIVATE window windowplugin Qt6::Network Qt6::Test)
 if (ENGINE)
     if (NOT TARGET LibtorrentRasterbar::torrent-rasterbar)
         find_package(LibtorrentRasterbar REQUIRED) # for the other side of the download

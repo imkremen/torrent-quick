@@ -6,9 +6,14 @@ The engine is the one of qBittorrent 5.3.1, taken as it is; the window is new. N
 - Adds torrent files, magnet links and addresses: by the + button, by dropping them on the window or on the command line
 - Start, stop, remove, with or without the downloaded files
 - Files of a torrent as a tree: what to download and what first, also before it starts
+- Menu of a torrent: move, rename, check again, queue, order of download, copy the magnet link, save the torrent file
+- Categories and tags, as filters at the side too
+- Icon beside the clock: second pair of speed limits, pause everything, tell when a download has finished; closing the window can leave the program running there
+- A second start hands its torrents over to the one that runs
+- Place of the window, columns and their order are kept
 - Settings: folder, speeds, downloads at a time, ratio, port, ways to find peers
 - Order, search, filters, columns that can be moved, resized (double click: usual width) and hidden (right click on a title)
-- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O adds, Ctrl+comma opens the settings, Ctrl+F searches, Delete removes
+- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O opens torrent files, Ctrl+Shift+O adds links, Ctrl+Shift+P pauses everything, F2 renames, Ctrl+Q quits, Ctrl+comma opens the settings, Ctrl+F searches, Delete removes
 - Light and dark as in the system; the accent colour of the system on Windows and macOS
 - On Windows 11: Mica behind the panels and the Segoe UI Variable font
 
@@ -16,7 +21,7 @@ Settings and torrents are kept under its own name, apart from an installed qBitt
 
 ## Build
 
-Needs CMake, a C++20 compiler, Qt 6.10 (Quick, Quick Controls, Svg, Sql, Xml, Linguist Tools), libtorrent-rasterbar 2.0.10, Boost, OpenSSL and zlib.
+Needs CMake, a C++20 compiler, Qt 6.10 (Quick, Quick Controls, Widgets, Network, Svg, Sql, Xml, Linguist Tools), libtorrent-rasterbar 2.0.10, Boost, OpenSSL and zlib.
 
     git submodule update --init
     cmake -S . -B build && cmake --build build
@@ -45,6 +50,7 @@ The last line makes `dist/torrent-quick`, a folder that runs on its own.
 - `src/engine` — what the window needs of an engine; `src/qbtengine` is the real one, `src/demo` pretends
 - `src/torrentmodel` — filter, search and order in one model. QSortFilterProxyModel took about 700–1000 ms for one update of 20,000 torrents, this one needs 1–6 ms, and the window some 10–35 ms to show it.
 - `src/backdrop` — what only Windows 11 needs
+- `src/tray`, `src/handover`, `src/memory` — icon beside the clock, second start, what the window remembers
 - `src/filemodel` — the files of a torrent as a tree
 - `src/rowselection` — selection of whole rows
 - `qml/Look.qml` — all colours and measures of the three looks
@@ -52,11 +58,9 @@ The last line makes `dist/torrent-quick`, a folder that runs on its own.
 
 ## Not done or not known
 
-- No window yet for trackers, peers, categories, RSS or search. Settings that the window does not have can be changed in `qBittorrent.conf` (`qBittorrent.ini` on Windows and macOS) in the settings folder.
+- What is still missing next to qBittorrent is in [PLAN.md](PLAN.md): trackers, peers, RSS, search and more. Settings that the window does not have can be changed in `qBittorrent.conf` (`qBittorrent.ini` on Windows and macOS) in the settings folder.
 - Not yet built or looked at on macOS. The Windows program is not signed and has no installer.
 - Other clients see it as qBittorrent, since the engine says so.
 - When the program is killed or the system ends it by a signal, the last progress is not saved at once; torrents are then checked again.
-- A second start only says that the program is already running; it does not hand over its torrents.
-- Widths and order of columns are not kept between starts. No icon in the tray.
 
 License: GPL-3.0-or-later. The icons are the ones of qbittorrent-themes.

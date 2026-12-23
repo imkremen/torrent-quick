@@ -17,14 +17,22 @@ class TorrentModel : public QAbstractTableModel
     QML_ELEMENT
     QML_UNCREATABLE("Comes with the engine")
     Q_PROPERTY(int filter READ filter WRITE setFilter NOTIFY filterChanged)
+    /** Empty: any; "=": those without one; "=name": those with this one. */
+    Q_PROPERTY(QString category READ category WRITE setCategory NOTIFY filterChanged)
+    Q_PROPERTY(QString tag READ tag WRITE setTag NOTIFY filterChanged)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
     Q_PROPERTY(int orderColumn READ orderColumn NOTIFY orderChanged)
     Q_PROPERTY(bool descending READ descending NOTIFY orderChanged)
+    /**
+     * The columns by the place they stand at; the column of an index is a place.
+     * TableView could move columns itself, but in Qt 6.12.1 it then crashes when a row is added.
+     */
+    Q_PROPERTY(QList<int> columnOrder READ columnOrder WRITE setColumnOrder NOTIFY columnOrderChanged)
     Q_PROPERTY(int shown READ shown NOTIFY shownChanged)
 
 public:
     enum Column { Name, Size, Progress, Status, Seeds, Peers, Down, Up, Eta, Ratio, Category, Added, ColumnCount };
-    enum Role { StateRole = Qt::UserRole + 1, ProgressRole, NumericRole };
+    enum Role { StateRole = Qt::UserRole + 1, ProgressRole, NumericRole, ColumnRole };
     enum Filter { All, Downloading, Seeding, Completed, Running, Stopped, Active, Checking, Errored, FilterCount };
     Q_ENUM(Filter)
 
@@ -43,14 +51,25 @@ public:
 
     int filter() const { return m_filter; }
     void setFilter(int filter);
+    QString category() const { return m_category; }
+    void setCategory(const QString &category);
+    QString tag() const { return m_tag; }
+    void setTag(const QString &tag);
     QString search() const { return m_words.join(u' '); }
     void setSearch(const QString &search);
     int orderColumn() const { return m_column; }
     bool descending() const { return m_descending; }
+    QList<int> columnOrder() const { return m_order; }
+    /** Nothing happens when it does not hold every column once. */
+    void setColumnOrder(const QList<int> &order);
     int shown() const { return int(m_rows.size()); }
 
     /** Orders by a column; the second time the other way round. */
     Q_INVOKABLE void orderBy(int column);
+    Q_INVOKABLE static QString title(int column);
+    /** Has views read these rows once more. */
+    Q_INVOKABLE void readAgain(int first, int last);
+    Q_INVOKABLE QString text(int row, int column) const { return text(at(row), column); }
 
     /** For names: in the order of the language, 2 before 10. */
     static QCollator collator();
@@ -68,6 +87,7 @@ signals:
     void filterChanged();
     void searchChanged();
     void orderChanged();
+    void columnOrderChanged();
     void shownChanged();
 
 private:
@@ -99,7 +119,10 @@ private:
     qsizetype m_present = 0; // how many of them the engine still has
     QList<Row> m_rows;
     int m_filter = All;
+    QString m_category;
+    QString m_tag;
     QStringList m_words;
+    QList<int> m_order;
     int m_column = Added;
     bool m_descending = true;
     QCollator m_collator;

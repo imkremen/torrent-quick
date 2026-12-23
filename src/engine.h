@@ -17,6 +17,13 @@ class Engine : public QObject
     QML_UNCREATABLE("Made at the start")
     Q_PROPERTY(TorrentModel *torrents READ torrents CONSTANT)
     Q_PROPERTY(RowSelection *selection READ selection CONSTANT)
+    /** Everything rests, whatever single torrents are set to. */
+    Q_PROPERTY(bool paused READ isPaused WRITE setPaused NOTIFY modeChanged)
+    /** The second pair of speed limits is in force. */
+    Q_PROPERTY(bool slow READ isSlow WRITE setSlow NOTIFY modeChanged)
+    /** Maps of "name" and "count"; the first counts those that have none. */
+    Q_PROPERTY(QVariantList categories READ categories NOTIFY groupsChanged)
+    Q_PROPERTY(QVariantList tags READ tags NOTIFY groupsChanged)
     /** The files of the current torrent, as long as they are followed. */
     Q_PROPERTY(FileModel *files READ files CONSTANT)
     Q_PROPERTY(bool followFiles READ followFiles WRITE setFollowFiles NOTIFY followFilesChanged)
@@ -27,10 +34,15 @@ class Engine : public QObject
     Q_PROPERTY(bool ready READ ready NOTIFY readyChanged)
 
 public:
+    enum Action { ForceStart, Recheck, Reannounce, QueueTop, QueueUp, QueueDown, QueueBottom };
+    Q_ENUM(Action)
+
     explicit Engine(QObject *parent = nullptr);
 
     TorrentModel *torrents() { return &m_model; }
     RowSelection *selection() { return &m_selection; }
+    QVariantList categories() const { return m_categories; }
+    QVariantList tags() const { return m_tags; }
     FileModel *files() { return &m_files; }
     bool followFiles() const { return m_followFiles; }
     void setFollowFiles(bool follow);
@@ -49,10 +61,41 @@ public:
     Q_INVOKABLE virtual void stopSelected() = 0;
     Q_INVOKABLE virtual void removeSelected(bool withFiles) = 0;
     Q_INVOKABLE static QString localPath(const QUrl &file) { return QDir::toNativeSeparators(file.toLocalFile()); }
+    Q_INVOKABLE virtual void act(Engine::Action action) = 0;
+    /**
+     * What a menu needs to know of the selected ones: sequential, firstLast, superSeeding, managed, and every tag under "tags",
+     * each 0 for none, 1 for some, 2 for all; category (missing when they differ), metadata, queueing.
+     */
+    Q_INVOKABLE virtual QVariantMap optionsOfSelected() const = 0;
+    /** One of: sequential, firstLast, superSeeding, managed. */
+    Q_INVOKABLE virtual void setOption(const QString &name, bool on) = 0;
+    Q_INVOKABLE virtual void rename(const QString &name) = 0;
+    /** Moves the files. */
+    Q_INVOKABLE virtual void moveTo(const QString &folder) = 0;
+    Q_INVOKABLE virtual void setCategory(const QString &name) = 0;
+    Q_INVOKABLE virtual void setTag(const QString &name, bool on) = 0;
+    Q_INVOKABLE virtual void exportTo(const QString &folder) = 0;
+    /** Of the selected ones, a line for each: name, hash or magnet. */
+    Q_INVOKABLE void copy(const QString &what) const;
+    /** Shows the files of the current torrent in the file manager. */
+    Q_INVOKABLE void openFolder() const;
+
+    /** Makes a category or changes its folder; returns what is wrong. */
+    Q_INVOKABLE virtual QString putCategory(const QString &name, const QString &folder) = 0;
+    Q_INVOKABLE virtual QString categoryFolder(const QString &name) const = 0;
+    Q_INVOKABLE virtual void removeCategory(const QString &name) = 0;
+    Q_INVOKABLE virtual QString addTag(const QString &name) = 0;
+    Q_INVOKABLE virtual void removeTag(const QString &name) = 0;
+
+    virtual bool isPaused() const = 0;
+    virtual void setPaused(bool paused) = 0;
+    virtual bool isSlow() const = 0;
+    virtual void setSlow(bool slow) = 0;
+
     /** Everything about the torrent of a row, ready to be shown. */
     Q_INVOKABLE QVariantMap details(int row) const;
     /**
-     * folder: for new torrents; downloadLimit, uploadLimit: KiB/s, 0 for none; port; forwarding; dht; pex; lsd;
+     * folder: for new torrents; downloadLimit, uploadLimit: KiB/s, 0 for none; slowDownload, slowUpload: the second pair; port; forwarding; dht; pex; lsd;
      * ratio: where seeding ends, 0 for never; active: downloads at a time, 0 for all.
      */
     Q_INVOKABLE virtual QVariantMap settings() const = 0;
@@ -64,6 +107,9 @@ signals:
     void readyChanged();
     void failed(const QString &what);
     void followFilesChanged();
+    void groupsChanged();
+    void modeChanged();
+    void finished(const QString &name);
     /** The new torrent is the current one now, stopped, and waits. */
     void chooseFiles();
 
@@ -73,6 +119,13 @@ protected:
     void setReady();
     QList<int> selectedIds() const;
     void letChoose(int id);
+    /** Those that exist, with or without torrents, in any order. */
+    virtual QStringList categoryNames() const = 0;
+    virtual QStringList tagNames() const = 0;
+    /** hash or magnet */
+    virtual QString textOf(int id, const QString &what) const = 0;
+    /** The file or folder that holds what was downloaded. */
+    virtual QString contentOf(int id) const = 0;
     virtual QList<TorrentFile> filesOf(int id) const = 0;
     virtual QList<TorrentFileState> fileStatesOf(int id) const = 0;
     virtual void setFilePriority(int id, const QList<int> &files, int priority) = 0;
@@ -83,9 +136,12 @@ protected:
 
 private:
     void refreshFiles();
+    void countGroups(const QList<Torrent> &torrents);
 
     TorrentModel m_model;
     RowSelection m_selection {&m_model};
+    QVariantList m_categories;
+    QVariantList m_tags;
     FileModel m_files;
     int m_filesOf = 0;
     bool m_followFiles = false;

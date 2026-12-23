@@ -7,27 +7,88 @@ ApplicationWindow {
     id: window
 
     required property Engine engine
+    required property Memory memory
     property string look
     property string scheme
     /** The system draws the ground of the window itself. */
     property bool backdrop: false
+    /** There is an icon beside the clock to bring a hidden window back with. */
+    property bool canHide: false
+    /** The program ends, so closing must not hide. */
+    property bool leaving: false
+
+    function askToAdd() { adding.open() }
+    function askForFiles() { files.open() }
+    function askForSettings() { settings.open() }
+
+    /** Keeps how the window looks for the next start. */
+    function remember() {
+        memory.setValue("table", table.layout())
+        if (details.visible)
+            details.heights = Object.assign({}, details.heights, { [details.showFiles ? "files" : "about"]: Math.round(details.height) })
+        memory.setValue("details", { files: details.showFiles, heights: details.heights })
+        if (visibility === Window.Windowed)
+            memory.setValue("place", { x: x, y: y, width: width, height: height, maximized: false })
+        else if (visibility === Window.Maximized)
+            memory.setValue("place", Object.assign({}, memory.value("place", {}), { maximized: true }))
+    }
+    function restore() {
+        table.setLayout(memory.value("table"))
+        const kept = memory.value("details")
+        if (kept?.heights?.about > 0 && kept.heights.files > 0) {
+            details.heights = kept.heights
+            details.showFiles = kept.files
+        }
+        const place = memory.value("place")
+        if (place?.width >= minimumWidth && place.height >= minimumHeight) {
+            width = place.width
+            height = place.height
+            // The screen it was on may be gone; enough of the title has to be there to take hold of it.
+            if (Application.screens.some(one => place.x + place.width / 2 > one.virtualX && place.x + place.width / 2 < one.virtualX + one.width && place.y >= one.virtualY && place.y < one.virtualY + one.height - 60)) {
+                x = place.x
+                y = place.y
+            }
+        }
+        if (place?.maximized)
+            showMaximized()
+        else
+            show()
+    }
+
+    onClosing: close => {
+        remember()
+        if (leaving)
+            return
+        if (canHide && memory.value("closeToTray", true)) {
+            close.accepted = false
+            hide()
+        } else {
+            leaving = true
+            Qt.quit()
+        }
+    }
 
     width: 1180
     height: 720
     minimumWidth: 640
     minimumHeight: 400
-    visible: true
+    visible: false // until it stands where it stood
     title: qsTr("Torrents")
     color: backdrop && Look.name === "fluent" ? "transparent" : Look.window
 
     Component.onCompleted: {
         Look.wantedName = look
         Look.wantedScheme = scheme
+        restore()
         table.forceActiveFocus()
     }
 
     Shortcut { sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
-    Shortcut { sequences: [StandardKey.Open]; enabled: window.engine.ready; onActivated: adding.open() }
+    Shortcut { sequences: [StandardKey.Open]; enabled: window.engine.ready; onActivated: files.open() }
+    Shortcut { sequences: ["Ctrl+Shift+O", StandardKey.New]; enabled: window.engine.ready; onActivated: adding.open() }
+    Shortcut { sequence: "Ctrl+Shift+P"; onActivated: window.engine.paused = !window.engine.paused }
+    Shortcut { sequences: [StandardKey.Quit, "Ctrl+Q"]; onActivated: { window.leaving = true; window.close(); Qt.quit() } }
+    Shortcut { sequence: "F2"; enabled: table.activeFocus && window.engine.selection.count === 1; onActivated: actions.asked("rename") }
     Shortcut { sequences: [StandardKey.Preferences, "Ctrl+,"]; enabled: window.engine.ready; onActivated: settings.open() }
     Shortcut { sequences: [StandardKey.Delete]; enabled: table.activeFocus && window.engine.selection.count > 0; onActivated: sure.open() }
 
@@ -57,6 +118,7 @@ ApplicationWindow {
         engine: window.engine
         anchors { left: parent.left; top: tools.bottom; bottom: status.top; margins: 8 }
         width: 190
+        onWanted: (what, name) => naming.ask(what, name, false)
     }
 
     Rectangle {
@@ -83,7 +145,7 @@ ApplicationWindow {
                 objectName: "details"
                 engine: window.engine
                 visible: window.engine.selection.count > 0
-                SplitView.preferredHeight: showFiles ? 300 : 170
+                SplitView.preferredHeight: showFiles ? heights.files : heights.about
                 SplitView.minimumHeight: 80
             }
         }
@@ -98,25 +160,62 @@ ApplicationWindow {
         Text {
             x: 20
             anchors.verticalCenter: parent.verticalCenter
-            text: qsTr("%1 shown, %2 selected").arg(window.engine.torrents.shown).arg(window.engine.selection.count)
+            text: (window.engine.paused ? qsTr("Everything is paused") + "  ·  " : "") + qsTr("%1 shown, %2 selected").arg(window.engine.torrents.shown).arg(window.engine.selection.count)
             color: Look.dim
             font.pixelSize: Look.textSize - 1
         }
         Row {
             anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
             spacing: 6
-            Glyph { name: "downloading"; color: Look.states[0] }
-            Text { text: window.engine.down; color: Look.text; font.pixelSize: Look.textSize - 1; width: 90 }
-            Glyph { name: "upload"; color: Look.states[1] }
-            Text { text: window.engine.up; color: Look.text; font.pixelSize: Look.textSize - 1; width: 80 }
+            ToolAction {
+                objectName: "slow"
+                anchors.verticalCenter: parent.verticalCenter
+                height: 26
+                glyph: "speed-limit"
+                enabled: window.engine.ready
+                checked: window.engine.slow
+                text: window.engine.slow ? qsTr("The other speed limits are on") : qsTr("Use the other speed limits")
+                onClicked: window.engine.slow = !window.engine.slow
+            }
+            Item { width: 6; height: 1 }
+            Glyph { anchors.verticalCenter: parent.verticalCenter; name: "downloading"; color: Look.states[0] }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: window.engine.down; color: Look.text; font.pixelSize: Look.textSize - 1; width: 90 }
+            Glyph { anchors.verticalCenter: parent.verticalCenter; name: "upload"; color: Look.states[1] }
+            Text { anchors.verticalCenter: parent.verticalCenter; text: window.engine.up; color: Look.text; font.pixelSize: Look.textSize - 1; width: 80 }
         }
     }
 
-    LookMenu {
+    TorrentMenu {
         id: actions
-        LookMenuItem { text: qsTr("Start"); onTriggered: window.engine.startSelected() }
-        LookMenuItem { text: qsTr("Stop"); onTriggered: window.engine.stopSelected() }
-        LookMenuItem { text: qsTr("Remove…"); onTriggered: sure.open() }
+        objectName: "torrentMenu"
+        engine: window.engine
+        onAsked: what => {
+            if (what === "remove")
+                sure.open()
+            else if (what === "move")
+                moving.open()
+            else if (what === "export")
+                exporting.open()
+            else
+                naming.ask(what, what === "rename" ? window.engine.torrents.text(window.engine.selection.currentRow, 0) : "", true)
+        }
+    }
+
+    NameDialog {
+        id: naming
+        objectName: "naming"
+        engine: window.engine
+        onClosed: table.forceActiveFocus()
+    }
+    FolderDialog {
+        id: moving
+        title: qsTr("Move the files to")
+        onAccepted: window.engine.moveTo(window.engine.localPath(selectedFolder))
+    }
+    FolderDialog {
+        id: exporting
+        title: qsTr("Save torrent files in")
+        onAccepted: window.engine.exportTo(window.engine.localPath(selectedFolder))
     }
 
     LookDialog {
@@ -175,6 +274,7 @@ ApplicationWindow {
         id: settings
         objectName: "settings"
         engine: window.engine
+        memory: window.memory
         onClosed: table.forceActiveFocus()
     }
 

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <compare>
 #include <limits>
+#include <numeric>
 #include <utility>
 
 #include <QDateTime>
@@ -11,8 +12,10 @@
 
 TorrentModel::TorrentModel(QObject *parent)
     : QAbstractTableModel(parent)
+    , m_order(ColumnCount)
     , m_collator(collator())
 {
+    std::iota(m_order.begin(), m_order.end(), 0);
 }
 
 QCollator TorrentModel::collator()
@@ -34,16 +37,19 @@ QVariant TorrentModel::data(const QModelIndex &index, const int role) const
         return {};
 
     const Torrent &torrent = at(index.row());
+    const int column = m_order.at(index.column());
     switch (role)
     {
     case Qt::DisplayRole:
-        return text(torrent, index.column());
+        return text(torrent, column);
     case StateRole:
         return int(torrent.state);
     case ProgressRole:
         return torrent.progress;
     case NumericRole:
-        return isNumeric(index.column());
+        return isNumeric(column);
+    case ColumnRole:
+        return column;
     }
     return {};
 }
@@ -53,18 +59,22 @@ QVariant TorrentModel::headerData(const int section, const Qt::Orientation orien
     if (orientation != Qt::Horizontal || section < 0 || section >= ColumnCount)
         return {};
     if (role == NumericRole)
-        return isNumeric(section);
-    if (role != Qt::DisplayRole)
-        return {};
+        return isNumeric(m_order.at(section));
+    if (role == ColumnRole)
+        return m_order.at(section);
+    return role == Qt::DisplayRole ? title(m_order.at(section)) : QVariant();
+}
 
+QString TorrentModel::title(const int column)
+{
     const QString names[] = {tr("Name"), tr("Size"), tr("Progress"), tr("Status"), tr("Seeds"), tr("Peers")
         , tr("Download"), tr("Upload"), tr("Time left"), tr("Ratio"), tr("Category"), tr("Added")};
-    return names[section];
+    return column >= 0 && column < ColumnCount ? names[column] : QString();
 }
 
 QHash<int, QByteArray> TorrentModel::roleNames() const
 {
-    return {{Qt::DisplayRole, "display"}, {StateRole, "torrentState"}, {ProgressRole, "progress"}, {NumericRole, "numeric"}};
+    return {{Qt::DisplayRole, "display"}, {StateRole, "torrentState"}, {ProgressRole, "progress"}, {NumericRole, "numeric"}, {ColumnRole, "kind"}};
 }
 
 int TorrentModel::rowOf(const int id) const
@@ -125,7 +135,15 @@ void TorrentModel::update(const QList<Torrent> &torrents)
         return;
     }
     for (const Change &change : std::as_const(all))
-        emit dataChanged(index(change.first, change.columns.first), index(change.last, change.columns.last));
+    {
+        Columns places;
+        for (int column = change.columns.first; column <= change.columns.last; ++column)
+        {
+            const int place = int(m_order.indexOf(column));
+            places = {std::min(places.first, place), std::max(places.last, place)};
+        }
+        emit dataChanged(index(change.first, places.first), index(change.last, places.last));
+    }
 }
 
 TorrentModel::Columns TorrentModel::changed(const Torrent &before, const Torrent &now)
@@ -158,6 +176,24 @@ void TorrentModel::setFilter(const int filter)
     emit filterChanged();
 }
 
+void TorrentModel::setCategory(const QString &category)
+{
+    if (category == m_category)
+        return;
+    m_category = category;
+    arrange();
+    emit filterChanged();
+}
+
+void TorrentModel::setTag(const QString &tag)
+{
+    if (tag == m_tag)
+        return;
+    m_tag = tag;
+    arrange();
+    emit filterChanged();
+}
+
 void TorrentModel::setSearch(const QString &search)
 {
     const QStringList words = search.split(u' ', Qt::SkipEmptyParts);
@@ -176,6 +212,24 @@ void TorrentModel::orderBy(const int column)
     m_column = column;
     arrange();
     emit orderChanged();
+}
+
+void TorrentModel::setColumnOrder(const QList<int> &order)
+{
+    if (order == m_order || order.size() != ColumnCount || !std::ranges::is_permutation(order, m_order))
+        return;
+    // Selected are always whole rows, so what is kept by index may stay where it is.
+    emit layoutAboutToBeChanged({}, HorizontalSortHint);
+    m_order = order;
+    emit layoutChanged({}, HorizontalSortHint);
+    emit headerDataChanged(Qt::Horizontal, 0, ColumnCount - 1);
+    emit columnOrderChanged();
+}
+
+void TorrentModel::readAgain(const int first, const int last)
+{
+    if (first >= 0 && first <= last && last < m_rows.size())
+        emit dataChanged(index(first, 0), index(last, ColumnCount - 1));
 }
 
 void TorrentModel::arrange()
@@ -269,6 +323,8 @@ bool TorrentModel::passes(const Torrent &torrent, const int filter)
 bool TorrentModel::accepts(const Torrent &torrent) const
 {
     return passes(torrent, m_filter)
+        && (m_category.isEmpty() || torrent.category == QStringView(m_category).sliced(1))
+        && (m_tag.isEmpty() || (m_tag.size() == 1 ? torrent.tags.isEmpty() : torrent.tags.contains(QStringView(m_tag).sliced(1))))
         && std::ranges::all_of(m_words, [&](const QString &word) { return torrent.name.contains(word, Qt::CaseInsensitive); });
 }
 

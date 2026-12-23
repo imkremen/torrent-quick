@@ -1,6 +1,11 @@
 #include "engine.h"
 
+#include <QClipboard>
+#include <QCollator>
+#include <QDesktopServices>
 #include <QDir>
+#include <QGuiApplication>
+#include <QProcess>
 
 using namespace Qt::Literals;
 
@@ -39,6 +44,7 @@ void Engine::show(const QList<Torrent> &torrents)
         m_down += torrent.down;
         m_up += torrent.up;
     }
+    countGroups(torrents);
     refreshFiles();
     emit updated();
 
@@ -78,6 +84,83 @@ void Engine::refreshFiles()
     m_files.setStates(states);
 }
 
+void Engine::countGroups(const QList<Torrent> &torrents)
+{
+    QHash<QString, int> categories;
+    QHash<QString, int> tags;
+    int withoutTag = 0;
+    for (const Torrent &torrent : torrents)
+    {
+        ++categories[torrent.category];
+        withoutTag += torrent.tags.isEmpty();
+        for (const QString &tag : torrent.tags)
+            ++tags[tag];
+    }
+    const QCollator order = TorrentModel::collator();
+    const auto list = [&](QStringList names, const QHash<QString, int> &counts, const int without)
+    {
+        names.removeAll(QString());
+        std::ranges::sort(names, [&](const QString &a, const QString &b) { return order.compare(a, b) < 0; });
+        QVariantList result {QVariantMap {{u"name"_s, QString()}, {u"count"_s, without}}};
+        for (const QString &name : std::as_const(names))
+            result.append(QVariantMap {{u"name"_s, name}, {u"count"_s, counts.value(name)}});
+        return result;
+    };
+    const QVariantList nextCategories = list(categoryNames(), categories, categories.value({}));
+    const QVariantList nextTags = list(tagNames(), tags, withoutTag);
+    if (nextCategories == m_categories && nextTags == m_tags)
+        return;
+    m_categories = nextCategories;
+    m_tags = nextTags;
+    // A filter by something that is gone would show nothing for ever.
+    const auto gone = [](const QString &filter, const QVariantList &all)
+    {
+        return filter.size() > 1 && std::ranges::none_of(all, [&](const QVariant &one) { return one.toMap().value(u"name"_s).toString() == QStringView(filter).sliced(1); });
+    };
+    if (gone(m_model.category(), m_categories))
+        m_model.setCategory({});
+    if (gone(m_model.tag(), m_tags))
+        m_model.setTag({});
+    emit groupsChanged();
+}
+
+void Engine::copy(const QString &what) const
+{
+    QStringList lines;
+    for (const QModelIndex &index : m_selection.selectedRows())
+    {
+        const Torrent &torrent = m_model.at(index.row());
+        lines.append(what == u"name" ? torrent.name : textOf(torrent.id, what));
+    }
+    QGuiApplication::clipboard()->setText(lines.join(u'\n'));
+}
+
+void Engine::openFolder() const
+{
+    const int row = m_selection.currentRow();
+    if (row < 0 || row >= m_model.rowCount())
+        return;
+    const QFileInfo content {contentOf(m_model.at(row).id)};
+#if defined(Q_OS_WIN)
+    if (content.exists())
+    {
+        // The Explorer wants its argument in a way of its own.
+        QProcess explorer;
+        explorer.setProgram(u"explorer.exe"_s);
+        explorer.setNativeArguments(u"/select,\"%1\""_s.arg(QDir::toNativeSeparators(content.absoluteFilePath())));
+        explorer.startDetached();
+        return;
+    }
+#elif defined(Q_OS_MACOS)
+    if (content.exists())
+    {
+        QProcess::startDetached(u"/usr/bin/open"_s, {u"-R"_s, content.absoluteFilePath()});
+        return;
+    }
+#endif
+    QDesktopServices::openUrl(QUrl::fromLocalFile(content.absolutePath()));
+}
+
 QString Engine::change(const QVariantMap &settings)
 {
     const auto within = [&](const QString &name, const double least, const double most)
@@ -92,8 +175,11 @@ QString Engine::change(const QVariantMap &settings)
         return tr("There is no such folder: %1").arg(folder);
     if (!within(u"port"_s, 1, 65535))
         return tr("The port must be a number from 1 to 65535");
-    if (!within(u"downloadLimit"_s, 0, mostSpeed) || !within(u"uploadLimit"_s, 0, mostSpeed))
-        return tr("A speed must be a number from 0 to %1").arg(mostSpeed);
+    for (const QString &speed : {u"downloadLimit"_s, u"uploadLimit"_s, u"slowDownload"_s, u"slowUpload"_s})
+    {
+        if (!within(speed, 0, mostSpeed))
+            return tr("A speed must be a number from 0 to %1").arg(mostSpeed);
+    }
     if (!within(u"active"_s, 0, 10'000))
         return tr("Downloads at a time must be a number from 0 to 10000");
     if (!within(u"ratio"_s, 0, 9998))
@@ -126,13 +212,13 @@ QVariantMap Engine::details(const int row) const
     const Torrent &torrent = m_model.at(row);
     const auto line = [&](const QString &name, const int column) -> QVariant
     {
-        const QString text = m_model.index(row, column).data().toString();
+        const QString text = m_model.text(row, column);
         return QStringList {name, text.isEmpty() ? u"—"_s : text};
     };
     QVariantList fields {line(tr("Status"), TorrentModel::Status), line(tr("Size"), TorrentModel::Size), line(tr("Done"), TorrentModel::Progress)
         , line(tr("Time left"), TorrentModel::Eta), line(tr("Download"), TorrentModel::Down), line(tr("Upload"), TorrentModel::Up)
         , line(tr("Seeds"), TorrentModel::Seeds), line(tr("Peers"), TorrentModel::Peers), line(tr("Ratio"), TorrentModel::Ratio)
-        , line(tr("Category"), TorrentModel::Category), line(tr("Added"), TorrentModel::Added)};
+        , line(tr("Category"), TorrentModel::Category), QStringList {tr("Tags"), torrent.tags.isEmpty() ? u"—"_s : torrent.tags.join(u", "_s)}, line(tr("Added"), TorrentModel::Added)};
     fields.append(moreDetails(torrent.id));
     return {{u"name"_s, torrent.name}, {u"progress"_s, torrent.progress}, {u"state"_s, int(torrent.state)}, {u"fields"_s, fields}};
 }

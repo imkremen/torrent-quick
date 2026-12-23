@@ -1,13 +1,12 @@
 #include "qbtengine.h"
 
-#include <stdexcept>
-
 #include <QDateTime>
 #include <QDir>
 #include <QTemporaryFile>
 
 #include "base/addtorrentmanager.h"
 #include "base/bittorrent/addtorrentparams.h"
+#include "base/bittorrent/categoryoptions.h"
 #include "base/bittorrent/downloadpriority.h"
 #include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
@@ -21,6 +20,8 @@
 #include "base/preferences.h"
 #include "base/profile.h"
 #include "base/settingsstorage.h"
+#include "base/tagset.h"
+#include "base/utils/fs.h"
 
 using namespace Qt::Literals;
 using BitTorrent::TorrentState;
@@ -78,6 +79,7 @@ QbtEngine::QbtEngine(const QString &profile, QObject *parent)
 
     // Two engines on the same files would spoil them.
     const QString folder = Profile::instance()->location(SpecialFolder::Config).data();
+    m_folder = folder;
     QDir().mkpath(folder);
     m_lock = std::make_unique<QLockFile>(folder + u"/lock"_s);
     m_lock->setStaleLockTime(0);
@@ -86,7 +88,7 @@ QbtEngine::QbtEngine(const QString &profile, QObject *parent)
         m_lock.reset();
         Profile::freeInstance();
         Logger::freeInstance();
-        throw std::runtime_error("already running");
+        throw AlreadyRunning(folder);
     }
 
     SettingsStorage::initInstance();
@@ -116,7 +118,20 @@ QbtEngine::QbtEngine(const QString &profile, QObject *parent)
     connect(session, &BitTorrent::Session::torrentAdded, this, &QbtEngine::note);
     connect(session, &BitTorrent::Session::torrentStopped, this, &QbtEngine::note);
     connect(session, &BitTorrent::Session::torrentStarted, this, &QbtEngine::note);
-    connect(session, &BitTorrent::Session::torrentFinished, this, &QbtEngine::note);
+    connect(session, &BitTorrent::Session::torrentFinished, this, [this](const BitTorrent::Torrent *torrent)
+    {
+        note(torrent);
+        emit finished(torrent->name());
+    });
+    connect(session, &BitTorrent::Session::paused, this, &QbtEngine::modeChanged);
+    connect(session, &BitTorrent::Session::resumed, this, &QbtEngine::modeChanged);
+    connect(session, &BitTorrent::Session::speedLimitModeChanged, this, &QbtEngine::modeChanged);
+    connect(session, &BitTorrent::Session::torrentTagAdded, this, &QbtEngine::note);
+    connect(session, &BitTorrent::Session::torrentTagRemoved, this, &QbtEngine::note);
+    for (const auto signal : {&BitTorrent::Session::categoryAdded, &BitTorrent::Session::categoryRemoved})
+        connect(session, signal, this, &QbtEngine::showSoon);
+    for (const auto signal : {&BitTorrent::Session::tagAdded, &BitTorrent::Session::tagRemoved})
+        connect(session, signal, this, &QbtEngine::showSoon);
     connect(session, &BitTorrent::Session::torrentFinishedChecking, this, &QbtEngine::note);
     connect(session, &BitTorrent::Session::torrentMetadataReceived, this, &QbtEngine::note);
     connect(session, &BitTorrent::Session::torrentCategoryChanged, this, &QbtEngine::note);
@@ -219,6 +234,8 @@ Torrent QbtEngine::describe(const BitTorrent::Torrent *torrent, const int id) co
     result.id = id;
     result.name = torrent->name();
     result.category = torrent->category();
+    for (const Tag &tag : torrent->tags())
+        result.tags.append(tag.toString());
     result.state = plain(torrent->state());
     result.size = std::max<qint64>(0, torrent->wantedSize());
     result.progress = torrent->progress();
@@ -343,6 +360,7 @@ QVariantMap QbtEngine::settings() const
     const auto *session = BitTorrent::Session::instance();
     return {{u"folder"_s, session->savePath().toString()}
         , {u"downloadLimit"_s, session->globalDownloadSpeedLimit() / 1024}, {u"uploadLimit"_s, session->globalUploadSpeedLimit() / 1024}
+        , {u"slowDownload"_s, session->altGlobalDownloadSpeedLimit() / 1024}, {u"slowUpload"_s, session->altGlobalUploadSpeedLimit() / 1024}
         , {u"port"_s, session->port()}, {u"forwarding"_s, Net::PortForwarder::instance()->isEnabled()}
         , {u"dht"_s, session->isDHTEnabled()}, {u"pex"_s, session->isPeXEnabled()}, {u"lsd"_s, session->isLSDEnabled()}
         , {u"ratio"_s, std::max(0.0, session->shareLimits().ratioLimit)}
@@ -361,6 +379,8 @@ QString QbtEngine::apply(const QVariantMap &settings)
     session->setSavePath(Path(folder));
     session->setGlobalDownloadSpeedLimit(settings.value(u"downloadLimit"_s).toInt() * 1024);
     session->setGlobalUploadSpeedLimit(settings.value(u"uploadLimit"_s).toInt() * 1024);
+    session->setAltGlobalDownloadSpeedLimit(settings.value(u"slowDownload"_s).toInt() * 1024);
+    session->setAltGlobalUploadSpeedLimit(settings.value(u"slowUpload"_s).toInt() * 1024);
     session->setPort(settings.value(u"port"_s).toInt());
     Net::PortForwarder::instance()->setEnabled(settings.value(u"forwarding"_s).toBool());
     session->setDHTEnabled(settings.value(u"dht"_s).toBool());
@@ -387,4 +407,186 @@ QString QbtEngine::apply(const QVariantMap &settings)
     }
     SettingsStorage::instance()->save();
     return {};
+}
+
+void QbtEngine::changeSelected(const std::function<void (BitTorrent::Torrent *)> &change)
+{
+    for (BitTorrent::Torrent *torrent : selectedTorrents())
+    {
+        change(torrent);
+        note(torrent);
+    }
+}
+
+void QbtEngine::act(const Engine::Action action)
+{
+    auto *session = BitTorrent::Session::instance();
+    QList<BitTorrent::TorrentID> ids;
+    for (const BitTorrent::Torrent *torrent : selectedTorrents())
+        ids.append(torrent->id());
+    switch (action)
+    {
+    case ForceStart: return changeSelected([](BitTorrent::Torrent *torrent) { torrent->start(BitTorrent::TorrentOperatingMode::Forced); });
+    case Recheck: return changeSelected([](BitTorrent::Torrent *torrent) { torrent->forceRecheck(); });
+    case Reannounce: return changeSelected([](BitTorrent::Torrent *torrent) { torrent->forceReannounce(); });
+    case QueueTop: return session->topTorrentsQueuePos(ids);
+    case QueueUp: return session->increaseTorrentsQueuePos(ids);
+    case QueueDown: return session->decreaseTorrentsQueuePos(ids);
+    case QueueBottom: return session->bottomTorrentsQueuePos(ids);
+    }
+}
+
+QVariantMap QbtEngine::optionsOfSelected() const
+{
+    const QList<BitTorrent::Torrent *> chosen = selectedTorrents();
+    const auto *session = BitTorrent::Session::instance();
+    const auto some = [&](const auto &has)
+    {
+        const auto count = std::ranges::count_if(chosen, has);
+        return count == 0 ? 0 : count == chosen.size() ? 2 : 1;
+    };
+    QVariantMap tags;
+    for (const Tag &tag : session->tags())
+        tags.insert(tag.toString(), some([&](const BitTorrent::Torrent *torrent) { return torrent->hasTag(tag); }));
+    QVariantMap result {{u"tags"_s, tags}, {u"queueing"_s, session->isQueueingSystemEnabled()}
+        , {u"metadata"_s, some([](const BitTorrent::Torrent *torrent) { return torrent->hasMetadata(); }) == 2}
+        , {u"sequential"_s, some([](const BitTorrent::Torrent *torrent) { return torrent->isSequentialDownload(); })}
+        , {u"firstLast"_s, some([](const BitTorrent::Torrent *torrent) { return torrent->hasFirstLastPiecePriority(); })}
+        , {u"superSeeding"_s, some([](const BitTorrent::Torrent *torrent) { return torrent->superSeeding(); })}
+        , {u"managed"_s, some([](const BitTorrent::Torrent *torrent) { return torrent->isAutoTMMEnabled(); })}};
+    if (!chosen.isEmpty() && std::ranges::all_of(chosen, [&](const BitTorrent::Torrent *torrent) { return torrent->category() == chosen.first()->category(); }))
+        result.insert(u"category"_s, chosen.first()->category());
+    return result;
+}
+
+void QbtEngine::setOption(const QString &name, const bool on)
+{
+    changeSelected([&](BitTorrent::Torrent *torrent)
+    {
+        if (name == u"sequential")
+            torrent->setSequentialDownload(on);
+        else if (name == u"firstLast")
+            torrent->setFirstLastPiecePriority(on);
+        else if (name == u"superSeeding")
+            torrent->setSuperSeeding(on);
+        else if (name == u"managed")
+            torrent->setAutoTMMEnabled(on);
+    });
+}
+
+void QbtEngine::rename(const QString &name)
+{
+    const int row = selection()->currentRow();
+    const BitTorrent::Torrent *known = row < 0 ? nullptr : find(torrents()->at(row).id);
+    BitTorrent::Torrent *torrent = known ? BitTorrent::Session::instance()->getTorrent(known->id()) : nullptr;
+    if (!torrent || name.trimmed().isEmpty())
+        return;
+    torrent->setName(name.trimmed());
+    note(torrent);
+}
+
+void QbtEngine::moveTo(const QString &folder)
+{
+    if (!QFileInfo(folder).isDir())
+    {
+        emit failed(tr("There is no such folder: %1").arg(folder));
+        return;
+    }
+    changeSelected([&](BitTorrent::Torrent *torrent)
+    {
+        torrent->setAutoTMMEnabled(false); // or it would go back to the folder of its category
+        torrent->setSavePath(Path(folder));
+    });
+}
+
+void QbtEngine::setCategory(const QString &name)
+{
+    changeSelected([&](BitTorrent::Torrent *torrent) { torrent->setCategory(name); });
+}
+
+void QbtEngine::setTag(const QString &name, const bool on)
+{
+    changeSelected([&](BitTorrent::Torrent *torrent) { on ? torrent->addTag(Tag(name)) : torrent->removeTag(Tag(name)); });
+}
+
+void QbtEngine::exportTo(const QString &folder)
+{
+    changeSelected([&](const BitTorrent::Torrent *torrent)
+    {
+        // Two torrents may have the same name, and nothing that is there already is written over.
+        const Path base = Path(folder) / Path(Utils::Fs::toValidFileName(torrent->name()));
+        Path file = base + u".torrent"_s;
+        for (int number = 1; file.exists(); ++number)
+            file = base + u" (%1).torrent"_s.arg(number);
+        if (const auto result = torrent->exportToFile(file); !result)
+            emit failed(tr("Could not save %1: %2").arg(file.toString(), result.error()));
+    });
+}
+
+QString QbtEngine::putCategory(const QString &name, const QString &folder)
+{
+    if (!BitTorrent::Session::isValidCategoryName(name) || name.isEmpty())
+        return tr("A category cannot be called so: %1").arg(name);
+    if (!folder.isEmpty() && !QDir::isAbsolutePath(folder))
+        return tr("There is no such folder: %1").arg(folder);
+    auto *session = BitTorrent::Session::instance();
+    BitTorrent::CategoryOptions options;
+    if (session->categories().contains(name))
+        options = session->categoryOptions(name);
+    options.savePath = Path(folder);
+    if (session->categories().contains(name))
+        session->setCategoryOptions(name, options);
+    else
+        session->addCategory(name, options);
+    showSoon();
+    return {};
+}
+
+QString QbtEngine::categoryFolder(const QString &name) const { return BitTorrent::Session::instance()->categoryOptions(name).savePath.toString(); }
+void QbtEngine::removeCategory(const QString &name) { BitTorrent::Session::instance()->removeCategory(name); }
+
+QString QbtEngine::addTag(const QString &name)
+{
+    const Tag tag {name.trimmed()};
+    if (!tag.isValid())
+        return tr("A tag cannot be called so: %1").arg(name);
+    BitTorrent::Session::instance()->addTag(tag);
+    return {};
+}
+
+void QbtEngine::removeTag(const QString &name) { BitTorrent::Session::instance()->removeTag(Tag(name)); }
+bool QbtEngine::isPaused() const { return BitTorrent::Session::instance()->isPaused(); }
+
+void QbtEngine::setPaused(const bool paused)
+{
+    paused ? BitTorrent::Session::instance()->pause() : BitTorrent::Session::instance()->resume();
+}
+
+bool QbtEngine::isSlow() const { return BitTorrent::Session::instance()->isAltGlobalSpeedLimitEnabled(); }
+void QbtEngine::setSlow(const bool slow) { BitTorrent::Session::instance()->setAltGlobalSpeedLimitEnabled(slow); }
+
+QStringList QbtEngine::categoryNames() const { return BitTorrent::Session::instance()->categories(); }
+
+QStringList QbtEngine::tagNames() const
+{
+    QStringList names;
+    for (const Tag &tag : BitTorrent::Session::instance()->tags())
+        names.append(tag.toString());
+    return names;
+}
+
+QString QbtEngine::textOf(const int id, const QString &what) const
+{
+    const BitTorrent::Torrent *torrent = find(id);
+    return !torrent ? QString() : what == u"magnet" ? torrent->createMagnetURI() : torrent->id().toString();
+}
+
+QString QbtEngine::contentOf(const int id) const
+{
+    const BitTorrent::Torrent *torrent = find(id);
+    if (!torrent)
+        return {};
+    // A single file still on its way has another name or lies elsewhere.
+    const Path content = torrent->contentPath();
+    return (content.isEmpty() ? torrent->actualStorageLocation() / Path(u"."_s) : content).data();
 }

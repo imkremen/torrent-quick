@@ -10,26 +10,37 @@ FocusScope {
     readonly property RowSelection selection: engine.selection
     readonly property TorrentModel torrents: engine.torrents
     readonly property var usualWidths: [300, 86, 130, 110, 64, 64, 100, 100, 92, 64, 96, 130]
-    property var hidden: ({ 9: 1 }) // by column; the width it had, 0 when shown
+    property var hidden: ({ 9: true }) // by column
+    property var widths: usualWidths.slice() // by column, also of hidden ones
     readonly property int headerHeight: Look.row + 2
 
     signal menuWanted
 
-    // The view counts columns as they stand on the screen, the model as they were made: "place" is the first.
+    // The view counts columns as they stand on the screen: that is a "place". What stands there, the model knows.
     function placeOf(column: int): int {
-        return table.cellAtIndex(torrents.index(0, column)).x
+        return torrents.columnOrder.indexOf(column)
+    }
+    function applyWidths() {
+        torrents.columnOrder.forEach((column, place) => table.setColumnWidth(place, hidden[column] ? 0 : widths[column]))
+    }
+    function setWidth(column: int, width: real) {
+        widths[column] = Math.max(40, width)
+        table.setColumnWidth(placeOf(column), widths[column])
     }
     function setHidden(column: int, value: bool) {
-        const place = placeOf(column)
-        const next = Object.assign({}, hidden)
-        // The width is kept, to come back with the column.
-        next[column] = value ? Math.max(1, table.explicitColumnWidth(place)) : 0
-        table.setColumnWidth(place, value ? 0 : hidden[column] > 1 ? hidden[column] : usualWidths[column])
-        hidden = next
+        hidden = Object.assign({}, hidden, { [column]: value })
+        applyWidths()
     }
     function moveColumn(from: int, to: int) {
-        if (from >= 0 && to >= 0 && from !== to)
-            table.moveColumn(from, to)
+        if (from < 0 || to < 0 || from === to)
+            return
+        const next = Array.from(torrents.columnOrder)
+        next.splice(to, 0, next.splice(from, 1)[0])
+        torrents.columnOrder = next
+        applyWidths()
+        // Cells already on the screen otherwise keep what they showed. Telling of all rows would take too long.
+        table.forceLayout()
+        torrents.readAgain(table.topRow, table.bottomRow)
     }
     /** The place under a point of the header, or -1. */
     function placeAt(x: real): int {
@@ -49,9 +60,30 @@ FocusScope {
         return edge
     }
 
-    Component.onCompleted: {
-        for (let column = 0; column < usualWidths.length; ++column)
-            table.setColumnWidth(column, hidden[column] ? 0 : usualWidths[column])
+    Component.onCompleted: applyWidths()
+
+    /** What to keep until the next start. */
+    function layout(): var {
+        return {
+            widths: widths, hidden: usualWidths.map((width, column) => !!hidden[column]),
+            order: Array.from(torrents.columnOrder), by: torrents.orderColumn, descending: torrents.descending
+        }
+    }
+    function setLayout(kept: var) {
+        const count = usualWidths.length
+        // Another version may have had other columns.
+        if (kept?.widths?.length !== count || kept.hidden?.length !== count)
+            return
+        widths = Array.from(kept.widths, width => Math.max(40, width))
+        hidden = Object.assign({}, Array.from(kept.hidden))
+        torrents.columnOrder = Array.from(kept.order ?? [])
+        applyWidths()
+        if (kept.by >= 0 && kept.by < count) {
+            if (torrents.orderColumn !== kept.by)
+                torrents.orderBy(kept.by)
+            if (torrents.descending !== kept.descending)
+                torrents.orderBy(kept.by)
+        }
     }
     function rowAt(y: real): int {
         const row = Math.floor((y + table.contentY) / Look.row)
@@ -88,15 +120,15 @@ FocusScope {
 
             required property string display
             required property bool numeric
-            required property int column
-            readonly property bool ordered: root.torrents.orderColumn === column
+            required property int kind
+            readonly property bool ordered: root.torrents.orderColumn === kind
 
             implicitWidth: 60
             implicitHeight: root.headerHeight
             Accessible.role: Accessible.ColumnHeader
             Accessible.name: display
 
-            Rectangle { anchors.fill: parent; color: header.from >= 0 && header.from === root.placeOf(title.column) ? Look.pressed : hover.hovered && header.from < 0 ? Look.hover : "transparent" }
+            Rectangle { anchors.fill: parent; color: header.from >= 0 && header.from === root.placeOf(title.kind) ? Look.pressed : hover.hovered && header.from < 0 ? Look.hover : "transparent" }
             Text {
                 anchors { fill: parent; leftMargin: 10; rightMargin: title.ordered ? 22 : 10 }
                 text: title.display
@@ -127,7 +159,7 @@ FocusScope {
                 enabled: !edge.active
                 onActiveChanged: {
                     if (active) {
-                        header.from = root.placeOf(title.column)
+                        header.from = root.placeOf(title.kind)
                         header.to = header.from
                     } else {
                         const [from, to] = [header.from, header.to]
@@ -140,7 +172,7 @@ FocusScope {
                         header.to = root.placeAt(title.mapToItem(root, centroid.position.x, 0).x)
                 }
             }
-            TapHandler { onTapped: root.torrents.orderBy(title.column) }
+            TapHandler { onTapped: root.torrents.orderBy(title.kind) }
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: columns.popup() }
 
             // The right edge, for the width. A MouseArea keeps the press to itself, so the title does not order or move.
@@ -159,10 +191,10 @@ FocusScope {
                     from = mapToItem(root, mouse.x, 0).x
                     start = title.width
                 }
-                onPositionChanged: mouse => table.setColumnWidth(root.placeOf(title.column), Math.max(40, start + mapToItem(root, mouse.x, 0).x - from))
+                onPositionChanged: mouse => root.setWidth(title.kind, start + mapToItem(root, mouse.x, 0).x - from)
                 onReleased: active = false
                 onCanceled: active = false
-                onDoubleClicked: table.setColumnWidth(root.placeOf(title.column), root.usualWidths[title.column])
+                onDoubleClicked: root.setWidth(title.kind, root.usualWidths[title.kind])
             }
         }
     }
@@ -236,8 +268,9 @@ FocusScope {
             ScrollBar.horizontal: Bar {}
 
             delegate: DelegateChooser {
+                role: "kind"
                 DelegateChoice {
-                    column: 0
+                    roleValue: 0
                     Item {
                         id: nameCell
                         required property string display
@@ -265,7 +298,7 @@ FocusScope {
                     }
                 }
                 DelegateChoice {
-                    column: 2
+                    roleValue: 2
                     Item {
                         id: progressCell
                         required property string display
@@ -308,7 +341,7 @@ FocusScope {
                         required property string display
                         required property bool numeric
                         required property bool selected
-                        required property int column
+                        required property int kind
                         required property int torrentState
 
                         leftPadding: 10
@@ -316,7 +349,7 @@ FocusScope {
                         text: display
                         textFormat: Text.PlainText
                         color: selected && Look.fullSelection && root.activeFocus ? Look.selectedInk
-                            : column === 3 ? Look.states[torrentState] : Look.text
+                            : kind === 3 ? Look.states[torrentState] : Look.text
                         font.pixelSize: Look.textSize
                         horizontalAlignment: numeric ? Text.AlignRight : Text.AlignLeft
                         verticalAlignment: Text.AlignVCenter
@@ -394,7 +427,7 @@ FocusScope {
 
             LookMenuItem {
                 required property int index
-                text: root.torrents.headerData(index + 1, Qt.Horizontal)
+                text: root.torrents.title(index + 1)
                 checkable: true
                 checked: !root.hidden[index + 1]
                 onTriggered: root.setHidden(index + 1, !checked)

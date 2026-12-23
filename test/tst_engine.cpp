@@ -27,6 +27,15 @@ namespace
         return bytes;
     }();
 
+    void hashPieces(lt::create_torrent &torrent, const std::string &folder)
+    {
+        lt::set_piece_hashes(torrent, folder);
+#ifdef Q_OS_WIN
+        // libtorrent 2.1.3 leaves threads behind that still use what it has freed; let them end before memory is used again.
+        QTest::qSleep(1500);
+#endif
+    }
+
     void write(const QString &path, const QByteArray &data)
     {
         QFile file {path};
@@ -78,7 +87,7 @@ private slots:
         lt::file_storage files;
         lt::add_files(files, QString(seeds + u"/sample.bin"_s).toStdString());
         lt::create_torrent torrent {files};
-        lt::set_piece_hashes(torrent, seeds.toStdString());
+        hashPieces(torrent, seeds.toStdString());
         std::vector<char> packed;
         lt::bencode(std::back_inserter(packed), torrent.generate());
         write(m_dir.filePath(u"sample.torrent"_s), QByteArray(packed.data(), qsizetype(packed.size())));
@@ -100,7 +109,7 @@ private slots:
         lt::file_storage two;
         lt::add_files(two, QString(seeds + u"/pack"_s).toStdString());
         lt::create_torrent pack2 {two, 16 * 1024};
-        lt::set_piece_hashes(pack2, seeds.toStdString());
+        hashPieces(pack2, seeds.toStdString());
         packed.clear();
         lt::bencode(std::back_inserter(packed), pack2.generate());
         lt::add_torrent_params params2;
@@ -146,7 +155,16 @@ private slots:
     {
         QLockFile other {m_profile + u"/torrent-quick-test/config/lock"_s};
         QVERIFY(other.tryLock());
-        QVERIFY_THROWS_EXCEPTION(std::runtime_error, QbtEngine {m_profile});
+        try
+        {
+            QbtEngine second {m_profile};
+            QFAIL("a second one started");
+        }
+        catch (const AlreadyRunning &error)
+        {
+            // Both have to come to the same name for handing over.
+            QCOMPARE(error.folder, m_profile + u"/torrent-quick-test/config"_s);
+        }
     }
 
     void magnetIsDownloaded()
@@ -154,7 +172,7 @@ private slots:
         const auto engine = start();
         engine->add(m_magnet);
         QTRY_COMPARE(engine->torrents()->rowCount(), 1);
-        QTRY_COMPARE_WITH_TIMEOUT(engine->torrents()->at(0).progress, 1.0, 40'000);
+        QTRY_COMPARE_WITH_TIMEOUT(engine->torrents()->at(0).progress, 1.0, 75'000); // libtorrent waits 60 s when a first connection fails
         QTRY_COMPARE(engine->torrents()->at(0).name, u"sample.bin"_s);
         QCOMPARE(engine->torrents()->at(0).size, content.size());
         QTRY_COMPARE(state(*engine), Torrent::State::Seeding);
@@ -184,6 +202,75 @@ private slots:
         engine->selection()->click(0, false, false);
         engine->startSelected();
         QTRY_COMPARE(state(*engine), Torrent::State::Seeding);
+    }
+
+    void categoriesTagsAndTheMenu()
+    {
+        const auto engine = start();
+        QTRY_COMPARE(engine->torrents()->rowCount(), 1);
+        const auto torrent = [&]() -> const Torrent & { return engine->torrents()->at(0); };
+        engine->selection()->click(0, false, false);
+
+        QVERIFY(!engine->putCategory(u"wrong//name"_s, {}).isEmpty());
+        QVERIFY(!engine->putCategory(u"Films"_s, u"not/absolute"_s).isEmpty());
+        QCOMPARE(engine->putCategory(u"Films"_s, {}), QString());
+        QCOMPARE(engine->addTag(u"keep"_s), QString());
+        QVERIFY(!engine->addTag(u"a,b"_s).isEmpty());
+        QTRY_COMPARE(engine->categories().size(), 2);
+        QTRY_COMPARE(engine->tags().size(), 2);
+        engine->setCategory(u"Films"_s);
+        engine->setTag(u"keep"_s, true);
+        QTRY_COMPARE(torrent().category, u"Films"_s);
+        QTRY_COMPARE(torrent().tags, QStringList({u"keep"_s}));
+        engine->torrents()->setCategory(u"="_s);
+        QCOMPARE(engine->torrents()->rowCount(), 0);
+        engine->torrents()->setCategory(u"=Films"_s);
+        QCOMPARE(engine->torrents()->rowCount(), 1);
+        engine->torrents()->setCategory({});
+        engine->selection()->click(0, false, false);
+
+        for (const QString &name : {u"sequential"_s, u"firstLast"_s, u"superSeeding"_s})
+        {
+            QCOMPARE(engine->optionsOfSelected().value(name).toInt(), 0);
+            engine->setOption(name, true);
+            QTRY_COMPARE(engine->optionsOfSelected().value(name).toInt(), 2);
+            engine->setOption(name, false);
+            QTRY_COMPARE(engine->optionsOfSelected().value(name).toInt(), 0);
+        }
+        QCOMPARE(engine->optionsOfSelected().value(u"category"_s), u"Films"_s);
+
+        engine->rename(u"another name"_s);
+        QTRY_COMPARE(torrent().name, u"another name"_s);
+        const QString saved = m_dir.filePath(u"saved"_s);
+        QVERIFY(QDir().mkpath(saved));
+        engine->exportTo(saved);
+        engine->exportTo(saved);
+        QVERIFY(QFile::exists(saved + u"/another name.torrent"_s) && QFile::exists(saved + u"/another name (1).torrent"_s));
+
+        // There and back, with the file itself.
+        const QString moved = m_dir.filePath(u"moved"_s);
+        QVERIFY(QDir().mkpath(moved));
+        engine->moveTo(moved);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(moved + u"/sample.bin"_s) && !QFile::exists(m_downloads + u"/sample.bin"_s), 10'000);
+        engine->moveTo(m_downloads);
+        QTRY_VERIFY_WITH_TIMEOUT(QFile::exists(m_downloads + u"/sample.bin"_s) && !QFile::exists(moved + u"/sample.bin"_s), 10'000);
+
+        engine->act(Engine::Recheck);
+        engine->act(Engine::ForceStart);
+        QTRY_COMPARE_WITH_TIMEOUT(state(*engine), Torrent::State::Seeding, 20'000);
+
+        QSignalSpy mode {engine.get(), &Engine::modeChanged};
+        engine->setPaused(true);
+        engine->setSlow(true);
+        QTRY_VERIFY(engine->isPaused() && engine->isSlow() && mode.count() >= 2);
+        engine->setPaused(false);
+        engine->setSlow(false);
+
+        engine->removeTag(u"keep"_s);
+        QTRY_VERIFY(torrent().tags.isEmpty());
+        engine->removeCategory(u"Films"_s);
+        QTRY_COMPARE(torrent().category, QString());
+        QTRY_COMPARE(engine->categories().size(), 1);
     }
 
     void removingKeepsOrDeletesTheFiles()
@@ -250,6 +337,7 @@ private slots:
             wanted[u"folder"_s] = QDir::toNativeSeparators(other);
             wanted[u"downloadLimit"_s] = 700;
             wanted[u"uploadLimit"_s] = 90;
+            wanted[u"slowDownload"_s] = 25;
             wanted[u"port"_s] = 45'678;
             wanted[u"ratio"_s] = 1.5;
             wanted[u"active"_s] = 2;

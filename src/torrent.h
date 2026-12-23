@@ -1,6 +1,6 @@
 #pragma once
 
-#include <QString>
+#include <QStringList>
 #include <QtQmlIntegration>
 
 /** What the list shows of one torrent. An engine fills it; the window knows nothing else about engines. */
@@ -16,6 +16,7 @@ public:
     int id = 0;
     QString name;
     QString category;
+    QStringList tags;
     State state = State::Queued;
     qint64 size = 0;
     double progress = 0;

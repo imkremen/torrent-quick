@@ -57,6 +57,8 @@ bool Backdrop::put([[maybe_unused]] QQuickWindow *window)
     if (!possible())
         return false;
     const auto handle = reinterpret_cast<HWND>(window->winId());
+    // Only for this window: the menu of the tray needs that surface, or it stays empty.
+    qunsetenv("QT_QPA_DISABLE_REDIRECTION_SURFACE");
     const MARGINS all {-1, -1, -1, -1};
     const DWM_SYSTEMBACKDROP_TYPE mica = DWMSBT_MAINWINDOW;
     return SUCCEEDED(DwmExtendFrameIntoClientArea(handle, &all))

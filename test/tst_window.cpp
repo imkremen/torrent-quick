@@ -1,3 +1,5 @@
+#include <future>
+
 #include <QAbstractItemModelTester>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -7,6 +9,8 @@
 #include <QtTest>
 
 #include "demo.h"
+#include "handover.h"
+#include "memory.h"
 
 using namespace Qt::Literals;
 
@@ -16,6 +20,7 @@ class TestWindow final : public QObject
     Q_OBJECT
 
     std::unique_ptr<Demo> m_demo;
+    std::unique_ptr<Memory> m_memory;
     std::unique_ptr<QQmlApplicationEngine> m_engine;
     QQuickWindow *m_window = nullptr;
     QQuickItem *m_table = nullptr;
@@ -56,6 +61,54 @@ class TestWindow final : public QObject
         return int(width);
     }
 
+    void openWindow()
+    {
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_engine->setInitialProperties({{u"engine"_s, QVariant::fromValue<Engine *>(m_demo.get())}, {u"memory"_s, QVariant::fromValue(m_memory.get())}, {u"look"_s, u"fluent"_s}, {u"scheme"_s, u"dark"_s}});
+        m_engine->loadFromModule("TorrentQuick", "Main");
+        QVERIFY(!m_engine->rootObjects().isEmpty());
+        m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().first());
+        m_table = m_window->findChild<QQuickItem *>(u"table"_s);
+        m_header = m_window->findChild<QQuickItem *>(u"header"_s);
+        QVERIFY(m_table && m_header);
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+    }
+    /** Clicks an entry of an open menu as it stands on the screen. */
+    void choose(const QString &menu, const QString &text)
+    {
+        QObject *popup = m_window->findChild<QObject *>(menu);
+        QVERIFY2(popup, qPrintable(menu));
+        QTRY_VERIFY(popup->property("opened").toBool());
+        QTest::qWait(50);
+        for (int i = 0; i < popup->property("count").toInt(); ++i)
+        {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(popup, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+            if (item && item->property("text").toString() == text)
+            {
+                QTest::mouseClick(m_window, Qt::LeftButton, {}, item->mapToScene(QPointF(40, item->height() / 2)).toPoint());
+                return;
+            }
+        }
+        QFAIL(qPrintable(text + u" is not in the menu"_s));
+    }
+    QQuickItem *filter(const QString &text) const
+    {
+        QQuickItem *list = m_window->findChild<QQuickItem *>(u"filters"_s);
+        for (int i = 0; i < list->property("count").toInt(); ++i)
+        {
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(list, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+            if (item && item->property("text").toString() == text)
+                return item;
+        }
+        return nullptr;
+    }
+    void press(QQuickItem *item, const Qt::MouseButton button = Qt::LeftButton)
+    {
+        QTest::mouseClick(m_window, button, {}, item->mapToScene(QPointF(50, item->height() / 2)).toPoint());
+    }
+
     static constexpr int Look_row = 30; // of the look the tests run with
 
 private slots:
@@ -68,15 +121,8 @@ private slots:
     void init()
     {
         m_demo = std::make_unique<Demo>(500);
-        m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_engine->setInitialProperties({{u"engine"_s, QVariant::fromValue<Engine *>(m_demo.get())}, {u"look"_s, u"fluent"_s}, {u"scheme"_s, u"dark"_s}});
-        m_engine->loadFromModule("TorrentQuick", "Main");
-        QVERIFY(!m_engine->rootObjects().isEmpty());
-        m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().first());
-        m_table = m_window->findChild<QQuickItem *>(u"table"_s);
-        m_header = m_window->findChild<QQuickItem *>(u"header"_s);
-        QVERIFY(m_table && m_header);
-        QVERIFY(QTest::qWaitForWindowActive(m_window));
+        m_memory = std::make_unique<Memory>();
+        openWindow();
         QTRY_VERIFY(m_table->property("rows").toInt() == 500);
     }
 
@@ -268,7 +314,7 @@ private slots:
 
     void linksAreAdded()
     {
-        QTest::keyClick(m_window, Qt::Key_O, Qt::ControlModifier);
+        QTest::keyClick(m_window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
         QObject *adding = m_window->findChild<QObject *>(u"adding"_s);
         QTRY_VERIFY(adding->property("opened").toBool());
         QTest::keyClick(m_window, Qt::Key_Return); // nothing typed yet
@@ -286,13 +332,20 @@ private slots:
         for (const int order : {int(TorrentModel::Name), int(TorrentModel::Down)})
         {
             model.orderBy(order);
+            // The second time with columns that stand elsewhere.
+            if (order == TorrentModel::Down)
+                model.setColumnOrder({3, 11, 0, 5, 4, 1, 2, 10, 9, 8, 7, 6});
             const auto cells = [&]
             {
                 QStringList all;
                 for (int row = 0; row < model.rowCount(); ++row)
-                    for (int column = 0; column < model.columnCount(); ++column)
-                        all.append(model.index(row, column).data().toString() + u' ' + (column == TorrentModel::Name || column == TorrentModel::Status
-                            ? QString::number(model.index(row, column).data(TorrentModel::StateRole).toInt()) : QString()));
+                    for (int place = 0; place < model.columnCount(); ++place)
+                    {
+                        const QModelIndex index = model.index(row, place);
+                        const int column = index.data(TorrentModel::ColumnRole).toInt();
+                        all.append(index.data().toString() + u' ' + (column == TorrentModel::Name || column == TorrentModel::Status
+                            ? QString::number(index.data(TorrentModel::StateRole).toInt()) : QString()));
+                    }
                 return all;
             };
             QStringList known = cells();
@@ -408,7 +461,7 @@ private slots:
 
     void newOnesWaitWhenAsked()
     {
-        QTest::keyClick(m_window, Qt::Key_O, Qt::ControlModifier);
+        QTest::keyClick(m_window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
         QObject *adding = m_window->findChild<QObject *>(u"adding"_s);
         QTRY_VERIFY(adding->property("opened").toBool());
         m_window->findChild<QObject *>(u"source"_s)->setProperty("text", u"magnet:one"_s);
@@ -467,6 +520,216 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_VERIFY(!menu->property("visible").toBool());
         QTRY_VERIFY(columnWidth(1) <= 0);
+    }
+
+    void theMenuOfATorrent()
+    {
+        click(2);
+        click(4, Qt::ShiftModifier);
+        click(3, {}, Qt::RightButton);
+        shot(u"torrent-menu"_s);
+        choose(u"torrentMenu"_s, u"Category"_s);
+        choose(u"categoryMenu"_s, u"Films"_s);
+        for (const int row : {2, 3, 4})
+            QTRY_COMPARE(m_demo->torrents()->at(row).category, u"Films"_s);
+
+        // One of three has the tag: the first click gives it to all, the second takes it from all.
+        m_demo->selection()->click(2, false, false);
+        m_demo->setTag(u"new"_s, true);
+        m_demo->selection()->click(4, false, true);
+        QCOMPARE(m_demo->optionsOfSelected()[u"tags"_s].toMap()[u"new"_s].toInt(), 1);
+        for (const bool on : {true, false})
+        {
+            QTest::qWait(250);
+            click(3, {}, Qt::RightButton);
+            choose(u"torrentMenu"_s, u"Tags"_s);
+            if (on)
+                shot(u"tag-menu"_s);
+            choose(u"tagMenu"_s, u"new"_s);
+            for (const int row : {2, 3, 4})
+                QTRY_COMPARE(m_demo->torrents()->at(row).tags.contains(u"new"_s), on);
+        }
+    }
+
+    void renaming()
+    {
+        click(3);
+        QTest::keyClick(m_window, Qt::Key_F2);
+        QObject *dialog = m_window->findChild<QObject *>(u"naming"_s);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        QCOMPARE(dialog->findChild<QObject *>(u"name"_s)->property("text").toString(), name(3));
+        for (const char key : {'n', 'e', 'w'})
+            QTest::keyClick(m_window, key);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_COMPARE(name(3), u"new"_s);
+        QTRY_VERIFY(!dialog->property("visible").toBool());
+    }
+
+    void categoriesAndTagsFilterTheList()
+    {
+        TorrentModel &list = *m_demo->torrents();
+        QTRY_VERIFY(filter(u"Films"_s));
+        shot(u"groups"_s);
+        const int films = filter(u"Films"_s)->property("number").toInt();
+        QVERIFY(films > 0 && films < 500);
+        press(filter(u"Films"_s));
+        QTRY_COMPARE(list.rowCount(), films);
+        for (int row = 0; row < list.rowCount(); ++row)
+            QCOMPARE(list.at(row).category, u"Films"_s);
+        press(filter(u"keep"_s));
+        QTRY_VERIFY(list.rowCount() < films && list.rowCount() > 0);
+        for (int row = 0; row < list.rowCount(); ++row)
+            QVERIFY(list.at(row).category == u"Films" && list.at(row).tags.contains(u"keep"_s));
+        press(filter(u"keep"_s));
+        QTRY_COMPARE(list.rowCount(), films);
+
+        // With the category goes the filter by it.
+        press(filter(u"Films"_s), Qt::RightButton);
+        choose(u"groupMenu"_s, u"Remove"_s);
+        QTRY_COMPARE(list.rowCount(), 500);
+        QTRY_VERIFY(!filter(u"Films"_s));
+
+        press(filter(u"No category"_s));
+        QTRY_VERIFY(list.rowCount() >= films && list.rowCount() < 500);
+        QTest::qWait(250);
+        press(filter(u"Books"_s), Qt::RightButton);
+        choose(u"groupMenu"_s, u"New category…"_s);
+        QObject *dialog = m_window->findChild<QObject *>(u"naming"_s);
+        QTRY_VERIFY(dialog->property("opened").toBool());
+        shot(u"new-category"_s);
+        QTest::keyClick(m_window, 'z');
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(filter(u"z"_s));
+    }
+
+    void columnsWorkInAnEmptyList()
+    {
+        m_demo->torrents()->setSearch(u"nothing is called so"_s);
+        QTRY_COMPARE(m_table->property("rows").toInt(), 0);
+        QMetaObject::invokeMethod(m_window->findChild<QObject *>(u"torrents"_s), "setHidden", Q_ARG(int, 1), Q_ARG(bool, true));
+        shot(u"empty"_s);
+        m_demo->torrents()->setSearch({});
+        QTRY_VERIFY(columnWidth(0) > 0);
+        QVERIFY(columnWidth(1) <= 0);
+    }
+
+    void torrentsAreAddedAfterColumnsMoved()
+    {
+        QMetaObject::invokeMethod(m_window->findChild<QObject *>(u"torrents"_s), "moveColumn", Q_ARG(int, 3), Q_ARG(int, 1));
+        QTRY_COMPARE(columnWidth(1), 110);
+        // What stands in the cells, not only what the model says.
+        const auto cellsAreRight = [this]
+        {
+            const TorrentModel &model = *m_demo->torrents();
+            int seen = 0;
+            for (int row = 0; row < 10; ++row)
+                for (int place = 0; place < 8; ++place)
+                {
+                    QQuickItem *cell = nullptr;
+                    QMetaObject::invokeMethod(m_table, "itemAtCell", Q_RETURN_ARG(QQuickItem *, cell), Q_ARG(QPoint, QPoint(place, row)));
+                    if (!cell)
+                        continue;
+                    ++seen;
+                    if (cell->property("display").toString() != model.index(row, place).data().toString())
+                    {
+                        qInfo() << row << place << cell->property("display") << model.index(row, place).data();
+                        return false;
+                    }
+                }
+            return seen >= 60;
+        };
+        QVERIFY(cellsAreRight());
+        m_demo->add(u"magnet:?one"_s);
+        QTRY_COMPARE(m_table->property("rows").toInt(), 501);
+        QTRY_VERIFY(cellsAreRight());
+        shot(u"moved"_s);
+        m_table->setProperty("contentY", 100'000.0);
+        QTest::qWait(100);
+        m_demo->selection()->all();
+        m_demo->removeSelected(false);
+        QTRY_COMPARE(m_table->property("rows").toInt(), 0);
+        m_demo->add(u"magnet:?two"_s);
+        QTRY_COMPARE(m_table->property("rows").toInt(), 1);
+        QTRY_COMPARE(columnWidth(1), 110);
+    }
+
+    void theLayoutComesBack()
+    {
+        QObject *torrents = m_window->findChild<QObject *>(u"torrents"_s);
+        QMetaObject::invokeMethod(torrents, "moveColumn", Q_ARG(int, 3), Q_ARG(int, 1));
+        QMetaObject::invokeMethod(torrents, "setHidden", Q_ARG(int, 2), Q_ARG(bool, true));
+        QMetaObject::invokeMethod(torrents, "setHidden", Q_ARG(int, 9), Q_ARG(bool, false));
+        m_table->setProperty("contentX", 0);
+        m_demo->torrents()->orderBy(TorrentModel::Size);
+        m_demo->torrents()->orderBy(TorrentModel::Size);
+        const bool descending = m_demo->torrents()->descending();
+        m_window->resize(1000, 600);
+        QTRY_COMPARE(m_window->contentItem()->width(), 1000);
+        const auto widths = [this]
+        {
+            QList<int> all;
+            for (int place = 0; place < 12; ++place)
+                all.append(columnWidth(place));
+            return all;
+        };
+        QTest::qWait(100);
+        const QList<int> before = widths();
+        const QList<int> order = m_demo->torrents()->columnOrder();
+
+        // Hidden beside the clock, not closed.
+        m_window->setProperty("canHide", true);
+        m_window->close();
+        QVERIFY(!m_window->isVisible());
+        m_engine.reset();
+        m_demo = std::make_unique<Demo>(500);
+        openWindow();
+        QCOMPARE(m_window->size(), QSize(1000, 600));
+        torrents = m_window->findChild<QObject *>(u"torrents"_s);
+        QCOMPARE(m_demo->torrents()->columnOrder(), order);
+        QTRY_COMPARE(widths(), before);
+        // And later changes still find their columns.
+        QMetaObject::invokeMethod(torrents, "setHidden", Q_ARG(int, 2), Q_ARG(bool, false));
+        QMetaObject::invokeMethod(torrents, "setHidden", Q_ARG(int, 1), Q_ARG(bool, true));
+        QTRY_COMPARE(columnWidth(3), 130);
+        QTRY_VERIFY(columnWidth(2) <= 0);
+        QCOMPARE(columnWidth(1), 110);
+        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Size));
+        QCOMPARE(m_demo->torrents()->descending(), descending);
+        shot(u"layout"_s);
+    }
+
+    void memoryLastsInAFile()
+    {
+        QTemporaryDir folder;
+        const QString file = folder.filePath(u"window.ini"_s);
+        const QVariantMap place {{u"x"_s, 5}, {u"maximized"_s, true}, {u"list"_s, QVariantList {1, 2.5}}};
+        {
+            Memory memory {file};
+            QCOMPARE(memory.value(u"off"_s, true), true);
+            memory.setValue(u"off"_s, false);
+            memory.setValue(u"place"_s, place);
+        }
+        const Memory memory {file};
+        QCOMPARE(memory.value(u"off"_s, true).toBool(), false);
+        QCOMPARE(QJsonValue::fromVariant(memory.value(u"place"_s)), QJsonValue::fromVariant(place));
+    }
+
+    void anotherStartHandsOver()
+    {
+        QTemporaryDir folder;
+        const QStringList sources {u"magnet:?xt=one"_s, u"C:/з пробілом і \"лапками\".torrent"_s};
+        QVERIFY(!Handover::give(folder.path(), sources)); // nobody there
+        Handover running {folder.path()};
+        QSignalSpy taken {&running, &Handover::taken};
+        for (const QStringList &one : {sources, QStringList()})
+        {
+            auto given = std::async(std::launch::async, [&] { return Handover::give(folder.path(), one); });
+            QTRY_COMPARE(taken.count(), 1);
+            QCOMPARE(taken.takeFirst().first().toStringList(), one);
+            QVERIFY(given.get());
+        }
+        QTemporaryDir other;
+        QVERIFY(!Handover::give(other.path(), sources));
     }
 
     void problemsAreShown()

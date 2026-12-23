@@ -14,12 +14,12 @@ AbstractButton {
 
     background: Rectangle {
         radius: Look.buttonRadius
-        color: button.down ? Look.pressed : button.hovered ? Look.hover : "transparent"
+        color: button.down ? Look.pressed : button.hovered ? Look.hover : button.checked ? Look.marked : "transparent"
         border.width: button.visualFocus ? 2 : 0
         border.color: Look.accent
     }
     contentItem: Item {
-        Glyph { anchors.centerIn: parent; name: button.glyph; size: 20 }
+        Glyph { anchors.centerIn: parent; name: button.glyph; size: 20; color: button.checked ? Look.accent : Look.text }
     }
 
     ToolTip.visible: hovered

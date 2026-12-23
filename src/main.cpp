@@ -1,8 +1,9 @@
 #include <memory>
 
+#include <QApplication>
 #include <QCommandLineParser>
 #include <QElapsedTimer>
-#include <QGuiApplication>
+#include <QFileInfo>
 #include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
@@ -16,6 +17,9 @@
 
 #include "backdrop.h"
 #include "demo.h"
+#include "handover.h"
+#include "memory.h"
+#include "tray.h"
 #ifdef WITH_ENGINE
 #include "qbtengine.h"
 #endif
@@ -61,7 +65,7 @@ namespace
 int main(int argc, char *argv[])
 {
     Backdrop::prepare();
-    QGuiApplication app {argc, argv};
+    QApplication app {argc, argv}; // for the icon in the tray; the window needs no widgets
     QGuiApplication::setApplicationName(u"torrent-quick"_s);
     // The controls are drawn by our own files, over the plainest style there is.
     QQuickStyle::setStyle(u"Basic"_s);
@@ -82,7 +86,17 @@ int main(int argc, char *argv[])
     if (const QString scheme = options.value(u"scheme"_s); !scheme.isEmpty())
         app.styleHints()->setColorScheme(scheme == u"dark" ? Qt::ColorScheme::Dark : Qt::ColorScheme::Light);
 
+    // Another program, already running, may have another folder as its current one.
+    QStringList sources = options.positionalArguments();
+    for (QString &source : sources)
+    {
+        if (QFileInfo::exists(source))
+            source = QFileInfo(source).absoluteFilePath();
+    }
+
     std::unique_ptr<Engine> torrents;
+    std::unique_ptr<Handover> handover;
+    auto memory = std::make_unique<Memory>();
 #ifdef WITH_ENGINE
     const bool pretend = options.isSet(u"demo"_s) || options.isSet(u"measure"_s);
 #else
@@ -90,6 +104,7 @@ int main(int argc, char *argv[])
 #endif
     if (pretend)
     {
+        memory->setValue(u"closeToTray"_s, false); // nothing goes on in there
         torrents = std::make_unique<Demo>(options.isSet(u"demo"_s) ? options.value(u"demo"_s).toInt() : 3000);
     }
 #ifdef WITH_ENGINE
@@ -97,14 +112,19 @@ int main(int argc, char *argv[])
     {
         try
         {
-            torrents = std::make_unique<QbtEngine>(options.value(u"profile"_s));
+            auto real = std::make_unique<QbtEngine>(options.value(u"profile"_s));
+            handover = std::make_unique<Handover>(real->folder());
+            memory = std::make_unique<Memory>(real->folder() + u"/window.ini"_s);
+            torrents = std::move(real);
         }
-        catch (const std::exception &error)
+        catch (const AlreadyRunning &error)
         {
+            if (Handover::give(error.folder, sources))
+                return 0;
             qCritical("Cannot start: %s", error.what());
 #ifdef Q_OS_WIN
             // There is no console to read it in.
-            MessageBoxW(nullptr, L"The program is already running with these settings.", L"Torrents", MB_ICONINFORMATION);
+            MessageBoxW(nullptr, L"The program is already running with these settings, but does not answer.", L"Torrents", MB_ICONINFORMATION);
 #endif
             return 1;
         }
@@ -112,7 +132,7 @@ int main(int argc, char *argv[])
 #endif
     const auto addGiven = [&]
     {
-        for (const QString &source : options.positionalArguments())
+        for (const QString &source : std::as_const(sources))
             torrents->add(source);
     };
     if (torrents->ready())
@@ -126,15 +146,36 @@ int main(int argc, char *argv[])
         Backdrop::prepareWindows();
 
     QQmlApplicationEngine engine; // after the torrents, so that the window goes first at the end
-    engine.setInitialProperties({{u"engine"_s, QVariant::fromValue(torrents.get())}, {u"look"_s, options.value(u"look"_s)}, {u"scheme"_s, options.value(u"scheme"_s)}});
+    engine.setInitialProperties({{u"engine"_s, QVariant::fromValue(torrents.get())}, {u"memory"_s, QVariant::fromValue(memory.get())}, {u"look"_s, options.value(u"look"_s)}, {u"scheme"_s, options.value(u"scheme"_s)}});
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
     engine.loadFromModule("TorrentQuick", "Main");
     if (engine.rootObjects().isEmpty())
         return 1;
 
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    std::unique_ptr<Tray> tray;
     if (!picture)
+    {
         window->setProperty("backdrop", Backdrop::put(window));
+        tray = std::make_unique<Tray>(window, torrents.get(), memory.get());
+        QGuiApplication::setQuitOnLastWindowClosed(false); // the window tells itself when it is the end
+    }
+    if (handover)
+    {
+        QObject::connect(handover.get(), &Handover::taken, window, [&](const QStringList &given)
+        {
+            for (const QString &source : given)
+            {
+                // Not yet ready means: still loading, and then these are added with the first ones.
+                if (torrents->ready())
+                    torrents->add(source);
+                else
+                    sources.append(source);
+            }
+            if (tray)
+                tray->bringWindow();
+        });
+    }
     if (options.isSet(u"measure"_s))
     {
         QTimer::singleShot(500, window, [&] { measure(window, static_cast<Demo &>(*torrents)); QCoreApplication::quit(); });
