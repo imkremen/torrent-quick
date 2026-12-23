@@ -164,6 +164,21 @@ private slots:
         quiet(m_profile);
     }
 
+    /** The first tests go on with the torrents of one another, the later ones start with nothing. */
+    void init()
+    {
+        static bool alone = false;
+        const QString name = QString::fromLatin1(QTest::currentTestFunction());
+        alone = alone || name == u"onlyChosenFilesAreDownloaded";
+        const QString profile = m_dir.filePath(u"profile-"_s + name);
+        if (!alone || m_profile == profile)
+            return;
+        m_profile = profile;
+        m_downloads = m_dir.filePath(u"downloads-"_s + name);
+        QVERIFY(QDir().mkpath(m_downloads));
+        quiet(m_profile);
+    }
+
     void wrongLinksAreTold()
     {
         const auto engine = start();
