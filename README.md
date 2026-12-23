@@ -5,8 +5,10 @@ The engine is the one of qBittorrent 5.3.1, taken as it is; the window is new. N
 
 - Adds torrent files, magnet links and addresses: by the + button, by dropping them on the window or on the command line
 - Start, stop, remove, with or without the downloaded files
+- Files of a torrent as a tree: what to download and what first, also before it starts
+- Settings: folder, speeds, downloads at a time, ratio, port, ways to find peers
 - Order, search, filters, columns that can be moved, resized (double click: usual width) and hidden (right click on a title)
-- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O adds, Ctrl+F searches, Delete removes
+- Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O adds, Ctrl+comma opens the settings, Ctrl+F searches, Delete removes
 - Light and dark as in the system; the accent colour of the system on Windows and macOS
 - On Windows 11: Mica behind the panels and the Segoe UI Variable font
 
@@ -43,13 +45,14 @@ The last line makes `dist/torrent-quick`, a folder that runs on its own.
 - `src/engine` — what the window needs of an engine; `src/qbtengine` is the real one, `src/demo` pretends
 - `src/torrentmodel` — filter, search and order in one model. QSortFilterProxyModel took about 700–1000 ms for one update of 20,000 torrents, this one needs 1–6 ms, and the window some 10–35 ms to show it.
 - `src/backdrop` — what only Windows 11 needs
+- `src/filemodel` — the files of a torrent as a tree
 - `src/rowselection` — selection of whole rows
 - `qml/Look.qml` — all colours and measures of the three looks
 - `test/tst_window` uses the window with mouse and keyboard; `test/tst_engine` downloads from a second client over 127.0.0.1
 
 ## Not done or not known
 
-- No window yet for settings, files of a torrent, trackers, peers, categories, RSS or search. Settings can be changed in `qBittorrent.conf` (`qBittorrent.ini` on Windows and macOS) in the settings folder.
+- No window yet for trackers, peers, categories, RSS or search. Settings that the window does not have can be changed in `qBittorrent.conf` (`qBittorrent.ini` on Windows and macOS) in the settings folder.
 - Not yet built or looked at on macOS. The Windows program is not signed and has no installer.
 - Other clients see it as qBittorrent, since the engine says so.
 - When the program is killed or the system ends it by a signal, the last progress is not saved at once; torrents are then checked again.

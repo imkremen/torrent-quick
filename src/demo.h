@@ -15,14 +15,21 @@ class Demo final : public Engine
 public:
     explicit Demo(int count, QObject *parent = nullptr);
 
-    void add(const QString &source) override;
+    void add(const QString &source, bool choose = false) override;
     void startSelected() override;
     void stopSelected() override;
     void removeSelected(bool withFiles) override;
+    QVariantMap settings() const override { return m_settings; }
 
 public slots:
     /** One second of life. */
     void tick();
+
+protected:
+    QList<TorrentFile> filesOf(int id) const override;
+    QList<TorrentFileState> fileStatesOf(int id) const override;
+    void setFilePriority(int id, const QList<int> &files, int priority) override;
+    QString apply(const QVariantMap &settings) override;
 
 private:
     Torrent make();
@@ -31,5 +38,7 @@ private:
     QRandomGenerator m_random {42}; // the same torrents every time
     QList<Torrent> m_all;
     int m_nextId = 1;
+    QHash<int, QHash<int, int>> m_priorities; // by torrent, then by file; only what is not normal
+    QVariantMap m_settings;
     QTimer m_timer;
 };

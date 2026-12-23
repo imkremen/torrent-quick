@@ -10,9 +10,16 @@ Popup {
     property bool ready: true
     default property alias inside: body.data
 
+    /** Returns what is wrong; the dialog stays open then. */
+    property var check: () => ""
+    property string problem
+
     signal accepted
 
     function accept_() {
+        problem = check()
+        if (problem)
+            return
         accepted()
         close()
     }
@@ -20,6 +27,7 @@ Popup {
     anchors.centerIn: Overlay.overlay
     width: 440
     modal: true
+    onOpened: problem = ""
     focus: true
     padding: 20
 
@@ -35,10 +43,32 @@ Popup {
             wrapMode: Text.Wrap
             font { pixelSize: Look.textSize + 2; weight: Font.DemiBold }
         }
-        Column {
-            id: body
+        // Small windows do not hold every dialog.
+        Flickable {
+            width: parent.width + 14
+            height: Math.min(body.height, (dialog.Overlay.overlay?.height ?? 1000) - 190)
+            contentWidth: width
+            contentHeight: body.height
+            clip: contentHeight > height
+            interactive: contentHeight > height
+            boundsBehavior: Flickable.StopAtBounds
+            ScrollBar.vertical: Bar {}
+
+            Column {
+                id: body
+                width: parent.width - 14
+                spacing: 10
+            }
+        }
+        Text {
             width: parent.width
-            spacing: 10
+            visible: text.length > 0
+            text: dialog.problem
+            textFormat: Text.PlainText
+            color: Look.states[7]
+            wrapMode: Text.WrapAtWordBoundaryOrAnywhere
+            font.pixelSize: Look.textSize
+            Accessible.role: Accessible.AlertMessage
         }
         Row {
             anchors.right: parent.right

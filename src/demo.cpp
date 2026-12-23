@@ -1,6 +1,7 @@
 #include "demo.h"
 
 #include <QDateTime>
+#include <QDir>
 #include <QSet>
 
 using namespace Qt::Literals;
@@ -9,6 +10,8 @@ using State = Torrent::State;
 Demo::Demo(const int count, QObject *parent)
     : Engine(parent)
 {
+    m_settings = {{u"folder"_s, QDir::homePath()}, {u"downloadLimit"_s, 0}, {u"uploadLimit"_s, 0}, {u"port"_s, 6881}, {u"forwarding"_s, true}
+        , {u"dht"_s, true}, {u"pex"_s, true}, {u"lsd"_s, true}, {u"ratio"_s, 0.0}, {u"active"_s, 0}};
     m_all.reserve(count);
     for (int i = 0; i < count; ++i)
         m_all.append(make());
@@ -67,9 +70,16 @@ void Demo::tick()
     show(m_all);
 }
 
-void Demo::add(const QString &source)
+void Demo::add(const QString &source, const bool choose)
 {
     m_all.append(make());
+    if (choose)
+    {
+        m_all.last().state = State::Stopped;
+        m_all.last().progress = 0;
+        m_all.last().down = m_all.last().up = 0;
+        letChoose(m_all.last().id);
+    }
     if (!source.isEmpty())
         m_all.last().name = source;
     m_all.last().added = QDateTime::currentSecsSinceEpoch();
@@ -114,4 +124,44 @@ void Demo::removeSelected(bool)
     const QSet<int> ids {selected.cbegin(), selected.cend()};
     m_all.removeIf([&](const Torrent &torrent) { return ids.contains(torrent.id); });
     show(m_all);
+}
+
+QList<TorrentFile> Demo::filesOf(const int id) const
+{
+    const auto torrent = std::ranges::find(m_all, id, &Torrent::id);
+    if (torrent == m_all.cend())
+        return {};
+    if (id % 3)
+        return {{torrent->name, torrent->size}};
+    QList<TorrentFile> files;
+    for (int part = 1; part <= 12; ++part)
+        files.append({u"%1/Part %2/%3.bin"_s.arg(torrent->name).arg((part - 1) / 4 + 1).arg(part), torrent->size / 13});
+    files.append({torrent->name + u"/Read me.txt"_s, torrent->size - torrent->size / 13 * 12});
+    return files;
+}
+
+QList<TorrentFileState> Demo::fileStatesOf(const int id) const
+{
+    const auto torrent = std::ranges::find(m_all, id, &Torrent::id);
+    if (torrent == m_all.cend())
+        return {};
+    const QHash<int, int> priorities = m_priorities.value(id);
+    QList<TorrentFileState> states;
+    const int count = id % 3 ? 1 : 13;
+    // The first ones are done first.
+    for (int file = 0; file < count; ++file)
+        states.append({std::clamp(torrent->progress * count - file, 0.0, 1.0), priorities.value(file, FileModel::Normal)});
+    return states;
+}
+
+void Demo::setFilePriority(const int id, const QList<int> &files, const int priority)
+{
+    for (const int file : files)
+        m_priorities[id][file] = priority;
+}
+
+QString Demo::apply(const QVariantMap &settings)
+{
+    m_settings = settings;
+    return {};
 }

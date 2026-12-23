@@ -11,9 +11,18 @@
 
 TorrentModel::TorrentModel(QObject *parent)
     : QAbstractTableModel(parent)
+    , m_collator(collator())
 {
-    m_collator.setNumericMode(true);
-    m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+}
+
+QCollator TorrentModel::collator()
+{
+    // Without a language there are no rules for numbers, and 10 would come before 2.
+    const QLocale own = QLocale().collation();
+    QCollator result {own.language() == QLocale::C ? QLocale(QLocale::English) : own};
+    result.setNumericMode(true);
+    result.setCaseSensitivity(Qt::CaseInsensitive);
+    return result;
 }
 
 int TorrentModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
@@ -56,6 +65,12 @@ QVariant TorrentModel::headerData(const int section, const Qt::Orientation orien
 QHash<int, QByteArray> TorrentModel::roleNames() const
 {
     return {{Qt::DisplayRole, "display"}, {StateRole, "torrentState"}, {ProgressRole, "progress"}, {NumericRole, "numeric"}};
+}
+
+int TorrentModel::rowOf(const int id) const
+{
+    const auto found = std::ranges::find(m_rows, id, &Row::id);
+    return found == m_rows.cend() ? -1 : int(found - m_rows.cbegin());
 }
 
 void TorrentModel::update(const QList<Torrent> &torrents)
@@ -297,6 +312,11 @@ bool TorrentModel::isNumeric(const int column)
 }
 
 QString TorrentModel::bytes(const qint64 count) { return count < 1024 ? tr("%1 B").arg(count) : QLocale().formattedDataSize(count, 1); }
+QString TorrentModel::percent(const double progress)
+{
+    return QLocale().toString(std::floor(progress * 1000) / 10, 'f', progress >= 1 ? 0 : 1) + u'%';
+}
+
 QString TorrentModel::speed(const qint64 perSecond) { return perSecond > 0 ? tr("%1/s").arg(bytes(perSecond)) : QString(); }
 
 QString TorrentModel::stateName(const Torrent::State state)
@@ -344,8 +364,7 @@ QString TorrentModel::text(const Torrent &torrent, const int column) const
     {
     case Name: return torrent.name;
     case Size: return torrent.size > 0 ? bytes(torrent.size) : QString(); // not known before the details have come
-    // Rounded down: 100 % must mean that nothing is missing.
-    case Progress: return QLocale().toString(std::floor(torrent.progress * 1000) / 10, 'f', torrent.progress >= 1 ? 0 : 1) + u'%';
+    case Progress: return percent(torrent.progress);
     case Status: return stateName(torrent.state);
     case Seeds: return QString::number(torrent.seeds);
     case Peers: return QString::number(torrent.peers);

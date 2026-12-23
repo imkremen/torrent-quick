@@ -7,14 +7,10 @@ CheckBox {
     padding: 0
     spacing: 10
     font.pixelSize: Look.textSize
-    indicator: Rectangle {
+    indicator: Tick {
         anchors.verticalCenter: parent.verticalCenter
-        width: 18
-        height: 18
-        radius: 4
-        color: check.checked ? Look.accent : Look.field
-        border { width: check.visualFocus ? 2 : check.checked ? 0 : 1; color: check.visualFocus ? Look.text : Look.outline }
-        Glyph { anchors.centerIn: parent; visible: check.checked; size: 14; name: "checked-completed"; color: Look.accentInk }
+        value: check.checked ? 2 : 0
+        focused: check.visualFocus
     }
     contentItem: Text {
         leftPadding: 28

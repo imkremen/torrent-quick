@@ -4,13 +4,18 @@
 
 #include <QDateTime>
 #include <QDir>
+#include <QTemporaryFile>
 
 #include "base/addtorrentmanager.h"
+#include "base/bittorrent/addtorrentparams.h"
+#include "base/bittorrent/downloadpriority.h"
 #include "base/bittorrent/infohash.h"
 #include "base/bittorrent/session.h"
+#include "base/bittorrent/sharelimits.h"
 #include "base/bittorrent/torrent.h"
 #include "base/logger.h"
 #include "base/net/downloadmanager.h"
+#include "base/net/portforwarder.h"
 #include "base/net/proxyconfigurationmanager.h"
 #include "base/path.h"
 #include "base/preferences.h"
@@ -145,12 +150,21 @@ void QbtEngine::restored()
 {
     // The manager keeps the given IApplication for its heirs only; there is none here.
     m_adding = new AddTorrentManager(nullptr, BitTorrent::Session::instance(), this);
+    connect(m_adding, &AddTorrentManager::torrentAdded, this, [this](const QString &source, const BitTorrent::Torrent *torrent)
+    {
+        if (!m_choosing.remove(source))
+            return;
+        note(torrent);
+        letChoose(m_all.at(m_places.value(torrent)).id);
+    });
     connect(m_adding, &AddTorrentManager::addTorrentFailed, this, [this](const QString &source, const QString &reason)
     {
+        m_choosing.remove(source);
         emit failed(tr("Could not add %1: %2").arg(source, reason));
     });
-    connect(m_adding, &AddTorrentManager::duplicateTorrentDetected, this, [this](const QString &, const BitTorrent::Torrent *torrent, const QString &)
+    connect(m_adding, &AddTorrentManager::duplicateTorrentDetected, this, [this](const QString &source, const BitTorrent::Torrent *torrent, const QString &)
     {
+        m_choosing.remove(source);
         emit failed(tr("%1 is already in the list").arg(torrent->name()));
     });
     show(m_all);
@@ -231,10 +245,19 @@ QList<BitTorrent::Torrent *> QbtEngine::selectedTorrents() const
     return result;
 }
 
-void QbtEngine::add(const QString &source)
+void QbtEngine::add(const QString &source, const bool choose)
 {
-    if (m_adding && !source.trimmed().isEmpty())
-        m_adding->addTorrent(source.trimmed());
+    const QString trimmed = source.trimmed();
+    if (!m_adding || trimmed.isEmpty())
+        return;
+    BitTorrent::AddTorrentParams params;
+    if (choose)
+    {
+        // The files are known then; for a torrent file that is at once, for a link when somebody has told them.
+        params.stopCondition = BitTorrent::Torrent::StopCondition::MetadataReceived;
+        m_choosing.insert(trimmed);
+    }
+    m_adding->addTorrent(trimmed, params);
 }
 
 void QbtEngine::startSelected()
@@ -256,17 +279,112 @@ void QbtEngine::removeSelected(const bool withFiles)
         BitTorrent::Session::instance()->removeTorrent(torrent->id(), option);
 }
 
+const BitTorrent::Torrent *QbtEngine::find(const int id) const
+{
+    const auto found = std::ranges::find(m_all, id, &Torrent::id);
+    return found == m_all.cend() ? nullptr : m_handles.at(found - m_all.cbegin());
+}
+
 QVariantList QbtEngine::moreDetails(const int id) const
 {
-    for (qsizetype place = 0; place < m_all.size(); ++place)
+    const BitTorrent::Torrent *torrent = find(id);
+    if (!torrent)
+        return {};
+    QVariantList lines {QStringList {tr("Folder"), torrent->savePath().toString()}, QStringList {tr("Hash"), torrent->id().toString()}};
+    if (!torrent->error().isEmpty())
+        lines.prepend(QStringList {tr("Problem"), torrent->error()});
+    return lines;
+}
+
+QList<TorrentFile> QbtEngine::filesOf(const int id) const
+{
+    const BitTorrent::Torrent *torrent = find(id);
+    if (!torrent || !torrent->hasMetadata())
+        return {};
+    QList<TorrentFile> files;
+    files.reserve(torrent->filesCount());
+    for (int file = 0; file < torrent->filesCount(); ++file)
+        files.append({torrent->filePath(file).data(), torrent->fileSize(file)});
+    return files;
+}
+
+QList<TorrentFileState> QbtEngine::fileStatesOf(const int id) const
+{
+    const BitTorrent::Torrent *torrent = find(id);
+    if (!torrent || !torrent->hasMetadata())
+        return {};
+    const QList<BitTorrent::DownloadPriority> priorities = torrent->filePriorities();
+    const QList<qreal> progress = torrent->filesProgress();
+    QList<TorrentFileState> states;
+    states.reserve(priorities.size());
+    for (qsizetype file = 0; file < priorities.size(); ++file)
+        states.append({progress.value(file), int(priorities.at(file))});
+    return states;
+}
+
+void QbtEngine::setFilePriority(const int id, const QList<int> &files, const int priority)
+{
+    const BitTorrent::Torrent *known = find(id);
+    BitTorrent::Torrent *torrent = known ? BitTorrent::Session::instance()->getTorrent(known->id()) : nullptr;
+    if (!torrent || !torrent->hasMetadata() || !BitTorrent::isValidDownloadPriority(BitTorrent::DownloadPriority(priority)))
+        return;
+    QList<BitTorrent::DownloadPriority> priorities = torrent->filePriorities();
+    for (const int file : files)
     {
-        if (m_all.at(place).id != id)
-            continue;
-        const BitTorrent::Torrent *torrent = m_handles.at(place);
-        QVariantList lines {QStringList {tr("Folder"), torrent->savePath().toString()}, QStringList {tr("Hash"), torrent->id().toString()}};
-        if (!torrent->error().isEmpty())
-            lines.prepend(QStringList {tr("Problem"), torrent->error()});
-        return lines;
+        if (file >= 0 && file < priorities.size())
+            priorities[file] = BitTorrent::DownloadPriority(priority);
     }
+    torrent->prioritizeFiles(priorities);
+    note(torrent);
+}
+
+QVariantMap QbtEngine::settings() const
+{
+    const auto *session = BitTorrent::Session::instance();
+    return {{u"folder"_s, session->savePath().toString()}
+        , {u"downloadLimit"_s, session->globalDownloadSpeedLimit() / 1024}, {u"uploadLimit"_s, session->globalUploadSpeedLimit() / 1024}
+        , {u"port"_s, session->port()}, {u"forwarding"_s, Net::PortForwarder::instance()->isEnabled()}
+        , {u"dht"_s, session->isDHTEnabled()}, {u"pex"_s, session->isPeXEnabled()}, {u"lsd"_s, session->isLSDEnabled()}
+        , {u"ratio"_s, std::max(0.0, session->shareLimits().ratioLimit)}
+        , {u"active"_s, session->isQueueingSystemEnabled() ? std::max(0, session->maxActiveDownloads()) : 0}};
+}
+
+QString QbtEngine::apply(const QVariantMap &settings)
+{
+    const QString folder = settings.value(u"folder"_s).toString();
+    if (!QTemporaryFile(folder + u"/torrent-quick-XXXXXX"_s).open())
+        return tr("Nothing can be written into %1").arg(folder);
+
+    const QVariantMap before = this->settings();
+    const auto isNew = [&](const QString &name) { return settings.value(name) != before.value(name); };
+    auto *session = BitTorrent::Session::instance();
+    session->setSavePath(Path(folder));
+    session->setGlobalDownloadSpeedLimit(settings.value(u"downloadLimit"_s).toInt() * 1024);
+    session->setGlobalUploadSpeedLimit(settings.value(u"uploadLimit"_s).toInt() * 1024);
+    session->setPort(settings.value(u"port"_s).toInt());
+    Net::PortForwarder::instance()->setEnabled(settings.value(u"forwarding"_s).toBool());
+    session->setDHTEnabled(settings.value(u"dht"_s).toBool());
+    session->setPeXEnabled(settings.value(u"pex"_s).toBool());
+    session->setLSDEnabled(settings.value(u"lsd"_s).toBool());
+    if (isNew(u"ratio"_s))
+    {
+        BitTorrent::ShareLimits limits = session->shareLimits();
+        const double ratio = settings.value(u"ratio"_s).toDouble();
+        limits.ratioLimit = ratio > 0 ? ratio : BitTorrent::NO_RATIO_LIMIT;
+        session->setShareLimits(limits);
+    }
+    if (isNew(u"active"_s))
+    {
+        const int active = settings.value(u"active"_s).toInt();
+        if (active > 0)
+        {
+            // The engine counts seeding ones too; here only downloads wait for each other.
+            session->setMaxActiveDownloads(active);
+            session->setMaxActiveUploads(-1);
+            session->setMaxActiveTorrents(-1);
+        }
+        session->setQueueingSystemEnabled(active > 0);
+    }
+    SettingsStorage::instance()->save();
     return {};
 }

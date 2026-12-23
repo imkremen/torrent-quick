@@ -1,0 +1,188 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+/** The files of a torrent: what to download, and what first. */
+FocusScope {
+    id: root
+
+    required property Engine engine
+    readonly property FileModel files: engine.files
+
+    ListView {
+        id: list
+        objectName: "files"
+
+        anchors.fill: parent
+        model: root.files
+        focus: true
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        keyNavigationEnabled: true
+        highlightMoveDuration: 0
+        highlightResizeDuration: 0
+        reuseItems: true
+        activeFocusOnTab: true
+        ScrollBar.vertical: Bar {}
+
+        Keys.onSpacePressed: root.files.toggle(currentIndex)
+        Keys.onRightPressed: root.files.fold(currentIndex, true)
+        Keys.onLeftPressed: root.files.fold(currentIndex, false)
+
+        delegate: Item {
+            id: line
+
+            required property int index
+            required property string name
+            required property int depth
+            required property bool folder
+            required property bool open
+            required property string size
+            required property real progress
+            required property string percent
+            required property int tick
+            required property int priority
+            required property string priorityName
+            readonly property bool current: ListView.isCurrentItem && list.activeFocus
+
+            width: ListView.view.width
+            height: Look.row
+            Accessible.role: Accessible.CheckBox
+            Accessible.name: name
+            Accessible.checked: tick === 2
+
+            Rectangle {
+                anchors { fill: parent; leftMargin: 8; rightMargin: 12; topMargin: 1; bottomMargin: 1 }
+                radius: Look.radius
+                color: line.current ? Look.marked : hover.hovered ? Look.hover : "transparent"
+            }
+            HoverHandler { id: hover }
+            TapHandler {
+                onTapped: {
+                    list.forceActiveFocus()
+                    list.currentIndex = line.index
+                }
+                onDoubleTapped: if (line.folder) root.files.fold(line.index, !line.open)
+            }
+            TapHandler {
+                acceptedButtons: Qt.RightButton
+                onTapped: menu.ask(line.index)
+            }
+
+            Item {
+                id: arrow
+                x: 12 + line.depth * 18
+                width: 18
+                height: parent.height
+                visible: line.folder
+                Glyph { anchors.centerIn: parent; size: 12; name: "chevron"; color: Look.dim; rotation: line.open ? 0 : -90 }
+                TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.files.fold(line.index, !line.open) }
+            }
+            Tick {
+                id: tick
+                x: arrow.x + 20
+                anchors.verticalCenter: parent.verticalCenter
+                value: line.tick
+                TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.files.toggle(line.index) }
+            }
+            Glyph {
+                id: sign
+                anchors { left: tick.right; leftMargin: 8; verticalCenter: parent.verticalCenter }
+                visible: line.folder
+                name: "directory"
+                color: Look.dim
+            }
+            Text {
+                anchors { left: line.folder ? sign.right : tick.right; leftMargin: 8; right: size.left; rightMargin: 8 }
+                height: parent.height
+                text: line.name
+                textFormat: Text.PlainText
+                color: line.tick ? Look.text : Look.dim
+                font.pixelSize: Look.textSize
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideMiddle
+            }
+            Text {
+                id: size
+                anchors { right: track.left; rightMargin: 16 }
+                width: 80
+                height: parent.height
+                text: line.size
+                color: Look.text
+                font.pixelSize: Look.textSize - 1
+                horizontalAlignment: Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            Rectangle {
+                id: track
+                anchors { right: percent.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                width: 70
+                height: 4
+                radius: 2
+                color: Look.tint(Look.text, 0.14)
+                Rectangle {
+                    width: Math.max(parent.width * line.progress, line.progress > 0 ? 4 : 0)
+                    height: 4
+                    radius: 2
+                    color: line.tick ? Look.accent : Look.dim
+                }
+            }
+            Text {
+                id: percent
+                anchors { right: priority.left; rightMargin: 16 }
+                width: 46
+                height: parent.height
+                text: line.percent
+                color: Look.dim
+                font.pixelSize: Look.textSize - 1
+                horizontalAlignment: Text.AlignRight
+                verticalAlignment: Text.AlignVCenter
+            }
+            // A button that shows itself as one only under the pointer, like the rest of the line.
+            AbstractButton {
+                id: priority
+                anchors { right: parent.right; rightMargin: 20; verticalCenter: parent.verticalCenter }
+                width: 90
+                height: parent.height - 6
+                focusPolicy: Qt.NoFocus
+                text: line.priorityName
+                Accessible.name: qsTr("Priority: %1").arg(text)
+                onClicked: menu.ask(line.index)
+                background: Rectangle { radius: Look.radius; color: priority.down ? Look.pressed : priority.hovered ? Look.hover : "transparent" }
+                contentItem: Text {
+                    leftPadding: 8
+                    text: priority.text
+                    color: line.priority === FileModel.High || line.priority === FileModel.Highest ? Look.states[0] : line.priority === FileModel.Skip ? Look.dim : Look.text
+                    font.pixelSize: Look.textSize - 1
+                    verticalAlignment: Text.AlignVCenter
+                }
+                Glyph { anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter } size: 10; name: "chevron"; color: Look.dim }
+            }
+        }
+    }
+
+    Text {
+        anchors.centerIn: parent
+        visible: list.count === 0
+        text: qsTr("The files are not known yet")
+        color: Look.dim
+        font.pixelSize: Look.textSize
+    }
+
+    LookMenu {
+        id: menu
+
+        property int row: -1
+
+        function ask(row: int) {
+            list.forceActiveFocus()
+            list.currentIndex = row
+            menu.row = row
+            popup()
+        }
+
+        LookMenuItem { text: qsTr("Highest"); onTriggered: root.files.setPriority(menu.row, FileModel.Highest) }
+        LookMenuItem { text: qsTr("High"); onTriggered: root.files.setPriority(menu.row, FileModel.High) }
+        LookMenuItem { text: qsTr("Normal"); onTriggered: root.files.setPriority(menu.row, FileModel.Normal) }
+        LookMenuItem { text: qsTr("Do not download"); onTriggered: root.files.setPriority(menu.row, FileModel.Skip) }
+    }
+}

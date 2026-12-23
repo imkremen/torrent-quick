@@ -40,12 +40,14 @@ qt_add_qml_module(window
         src/torrent.h
         src/torrentmodel.h src/torrentmodel.cpp
         src/rowselection.h src/rowselection.cpp
+        src/filemodel.h src/filemodel.cpp
         src/engine.h src/engine.cpp
         src/demo.h src/demo.cpp
     QML_FILES
         qml/Look.qml qml/Main.qml qml/Glyph.qml qml/ToolAction.qml qml/SearchBox.qml
         qml/Filters.qml qml/TorrentTable.qml qml/Details.qml qml/Bar.qml qml/LookMenu.qml qml/LookMenuItem.qml
         qml/LookDialog.qml qml/LookButton.qml qml/LookCheck.qml
+        qml/LookField.qml qml/Tick.qml qml/Files.qml qml/Settings.qml qml/SettingsLine.qml
     RESOURCES ${icons}
 )
 target_include_directories(window PUBLIC src)

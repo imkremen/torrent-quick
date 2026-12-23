@@ -29,13 +29,18 @@ public:
     /** Saves the state of all torrents, which can take some seconds. */
     ~QbtEngine() override;
 
-    void add(const QString &source) override;
+    void add(const QString &source, bool choose = false) override;
     void startSelected() override;
     void stopSelected() override;
     void removeSelected(bool withFiles) override;
+    QVariantMap settings() const override;
 
 protected:
     QVariantList moreDetails(int id) const override;
+    QList<TorrentFile> filesOf(int id) const override;
+    QList<TorrentFileState> fileStatesOf(int id) const override;
+    void setFilePriority(int id, const QList<int> &files, int priority) override;
+    QString apply(const QVariantMap &settings) override;
 
 private:
     void restored();
@@ -44,6 +49,7 @@ private:
     void showSoon();
     Torrent describe(const BitTorrent::Torrent *torrent, int id) const;
     QList<BitTorrent::Torrent *> selectedTorrents() const;
+    const BitTorrent::Torrent *find(int id) const;
 
     std::unique_ptr<QLockFile> m_lock;
     AddTorrentManager *m_adding = nullptr;
@@ -51,5 +57,6 @@ private:
     QList<Torrent> m_all;
     QList<const BitTorrent::Torrent *> m_handles; // in the same order
     int m_nextId = 1;
+    QSet<QString> m_choosing; // sources whose files are to be chosen
     QTimer m_showing;
 };

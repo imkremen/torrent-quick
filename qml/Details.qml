@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls.Basic
 
 /** What is known about the chosen torrent. */
 Item {
@@ -6,10 +7,36 @@ Item {
 
     required property Engine engine
     property var torrent: ({})
+    property bool showFiles: false
 
     function refresh() {
         torrent = engine.details(engine.selection.currentRow)
     }
+
+    component Tab: AbstractButton {
+        id: tab
+
+        implicitWidth: name.implicitWidth + 20
+        implicitHeight: 26
+        focusPolicy: Qt.TabFocus
+        Accessible.role: Accessible.PageTab
+        background: Rectangle {
+            radius: Look.buttonRadius
+            color: tab.checked ? Look.marked : tab.hovered ? Look.hover : "transparent"
+            border { width: tab.visualFocus ? 2 : 0; color: Look.accent }
+        }
+        contentItem: Text {
+            id: name
+            text: tab.text
+            color: tab.checked ? Look.text : Look.dim
+            font.pixelSize: Look.textSize - 1
+            horizontalAlignment: Text.AlignHCenter
+            verticalAlignment: Text.AlignVCenter
+        }
+    }
+
+    // Files are looked up only while somebody sees them.
+    Binding { target: details.engine; property: "followFiles"; value: details.visible && details.showFiles }
 
     Component.onCompleted: refresh()
     Connections {
@@ -26,7 +53,7 @@ Item {
 
     Text {
         id: title
-        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 16; topMargin: 12 }
+        anchors { left: parent.left; right: tabs.left; top: parent.top; margins: 16; topMargin: 12 }
         text: details.engine.selection.count > 1 ? qsTr("%1 torrents selected; the last one:  %2").arg(details.engine.selection.count).arg(details.torrent.name ?? "") : details.torrent.name ?? ""
         textFormat: Text.PlainText
         color: Look.text
@@ -35,7 +62,7 @@ Item {
     }
     Rectangle {
         id: track
-        anchors { left: title.left; right: title.right; top: title.bottom; topMargin: 10 }
+        anchors { left: title.left; right: parent.right; rightMargin: 16; top: title.bottom; topMargin: 10 }
         height: 4
         radius: 2
         color: Look.tint(Look.text, 0.14)
@@ -47,8 +74,21 @@ Item {
             color: Look.accent
         }
     }
+    Row {
+        id: tabs
+        anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 8 }
+        spacing: 2
+        Tab { text: qsTr("About"); checked: !details.showFiles; onClicked: details.showFiles = false }
+        Tab { objectName: "filesTab"; text: qsTr("Files"); checked: details.showFiles; onClicked: details.showFiles = true }
+    }
+    Files {
+        anchors { left: parent.left; right: parent.right; top: track.bottom; topMargin: 8; bottom: parent.bottom; bottomMargin: 4 }
+        visible: details.showFiles
+        engine: details.engine
+    }
     Grid {
-        anchors { left: title.left; right: title.right; top: track.bottom; topMargin: 12 }
+        visible: !details.showFiles
+        anchors { left: title.left; right: track.right; top: track.bottom; topMargin: 12 }
         columns: Math.max(1, Math.floor(width / 250))
         rowSpacing: 8
 

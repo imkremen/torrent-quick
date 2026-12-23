@@ -37,6 +37,8 @@ public:
     QHash<int, QByteArray> roleNames() const override;
 
     void update(const QList<Torrent> &torrents);
+    /** -1 when it is not shown. */
+    int rowOf(int id) const;
     const Torrent &at(int row) const { return m_torrents.at(m_rows.at(row).at); }
 
     int filter() const { return m_filter; }
@@ -50,9 +52,13 @@ public:
     /** Orders by a column; the second time the other way round. */
     Q_INVOKABLE void orderBy(int column);
 
+    /** For names: in the order of the language, 2 before 10. */
+    static QCollator collator();
     static bool passes(const Torrent &torrent, int filter);
     static bool isNumeric(int column);
     static QString bytes(qint64 count);
+    /** Rounded down: 100 % must mean that nothing is missing. */
+    static QString percent(double progress);
     static QString speed(qint64 perSecond);
     static QString stateName(Torrent::State state);
     static qint64 secondsLeft(const Torrent &torrent);

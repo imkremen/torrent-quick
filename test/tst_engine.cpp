@@ -45,6 +45,7 @@ class TestEngine final : public QObject
     QTemporaryDir m_dir;
     std::unique_ptr<lt::session> m_seeder;
     QString m_magnet;
+    QString m_pack;
     QString m_profile;
     QString m_downloads;
 
@@ -91,6 +92,23 @@ private slots:
         params.ti = std::make_shared<lt::torrent_info>(packed.data(), int(packed.size()));
         params.save_path = seeds.toStdString();
         m_seeder->add_torrent(params);
+
+        // Two files, one of them in a folder; the pieces are small, so that files hardly share any.
+        QVERIFY(QDir().mkpath(seeds + u"/pack/more"_s));
+        write(seeds + u"/pack/wanted.bin"_s, content);
+        write(seeds + u"/pack/more/skipped.bin"_s, content.right(content.size() / 2));
+        lt::file_storage two;
+        lt::add_files(two, QString(seeds + u"/pack"_s).toStdString());
+        lt::create_torrent pack2 {two, 16 * 1024};
+        lt::set_piece_hashes(pack2, seeds.toStdString());
+        packed.clear();
+        lt::bencode(std::back_inserter(packed), pack2.generate());
+        lt::add_torrent_params params2;
+        params2.ti = std::make_shared<lt::torrent_info>(packed.data(), int(packed.size()));
+        params2.save_path = seeds.toStdString();
+        m_seeder->add_torrent(params2);
+        m_pack = QString::fromStdString(lt::make_magnet_uri(*params2.ti)) + u"&x.pe=127.0.0.1:%1"_s.arg(port);
+
         m_magnet = QString::fromStdString(lt::make_magnet_uri(*params.ti)) + u"&x.pe=127.0.0.1:%1"_s.arg(port);
 
         const QString config = m_profile + u"/torrent-quick-test/config"_s;
@@ -186,6 +204,65 @@ private slots:
         engine->removeSelected(true);
         QTRY_COMPARE(engine->torrents()->rowCount(), 0);
         QTRY_VERIFY_WITH_TIMEOUT(!QFile::exists(m_downloads + u"/sample.bin"_s) , 10'000);
+    }
+
+    void onlyChosenFilesAreDownloaded()
+    {
+        const auto engine = start();
+        engine->setFollowFiles(true);
+        QSignalSpy choose {engine.get(), &Engine::chooseFiles};
+        engine->add(m_pack, true);
+        QTRY_COMPARE(choose.count(), 1);
+        FileModel &files = *engine->files();
+        // The list comes with the metadata, and with it the torrent stops.
+        QTRY_COMPARE_WITH_TIMEOUT(int(files.files()), 2, 20'000);
+        QTRY_COMPARE(state(*engine), Torrent::State::Stopped);
+        QCOMPARE(files.index(0).data().toString(), u"pack"_s);
+        QCOMPARE(files.index(1).data().toString(), u"more"_s);
+        files.toggle(1);
+        QTRY_COMPARE(files.index(1).data(FileModel::TickRole).toInt(), 0);
+        QCOMPARE(files.index(0).data(FileModel::TickRole).toInt(), 1);
+        files.setPriority(2, FileModel::Highest);
+        QCOMPARE(files.index(2).data(FileModel::PriorityRole).toInt(), int(FileModel::Highest));
+
+        engine->startSelected();
+        QTRY_COMPARE_WITH_TIMEOUT(state(*engine), Torrent::State::Seeding, 40'000);
+        QCOMPARE(engine->torrents()->at(0).size, content.size());
+        QFile wanted {m_downloads + u"/pack/wanted.bin"_s};
+        QTRY_VERIFY(wanted.exists());
+        QVERIFY(wanted.open(QIODevice::ReadOnly));
+        QVERIFY(wanted.readAll() == content);
+        QVERIFY(!QFile::exists(m_downloads + u"/pack/more/skipped.bin"_s));
+        QVERIFY(files.index(1).data(FileModel::ProgressRole).toDouble() < 1);
+    }
+
+    void settingsAreKept()
+    {
+        const QString other = m_dir.filePath(u"other"_s);
+        QVERIFY(QDir().mkpath(other));
+        QVariantMap wanted;
+        {
+            const auto engine = start();
+            wanted = engine->settings();
+            QCOMPARE(wanted.value(u"dht"_s), false);
+            QVERIFY(!engine->change({{u"folder"_s, m_dir.filePath(u"nowhere"_s)}}).isEmpty());
+            QCOMPARE(engine->settings(), wanted);
+            wanted[u"folder"_s] = QDir::toNativeSeparators(other);
+            wanted[u"downloadLimit"_s] = 700;
+            wanted[u"uploadLimit"_s] = 90;
+            wanted[u"port"_s] = 45'678;
+            wanted[u"ratio"_s] = 1.5;
+            wanted[u"active"_s] = 2;
+            wanted[u"pex"_s] = true;
+            QCOMPARE(engine->change(wanted), QString());
+            QCOMPARE(engine->settings(), wanted);
+        }
+        const auto engine = start();
+        QCOMPARE(engine->settings(), wanted);
+        // What was skipped is still skipped.
+        engine->setFollowFiles(true);
+        engine->selection()->all();
+        QTRY_COMPARE(engine->files()->index(1).data(FileModel::TickRole).toInt(), 0);
     }
 };
 

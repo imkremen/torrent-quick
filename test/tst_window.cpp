@@ -56,6 +56,8 @@ class TestWindow final : public QObject
         return int(width);
     }
 
+    static constexpr int Look_row = 30; // of the look the tests run with
+
 private slots:
     void initTestCase()
     {
@@ -327,6 +329,130 @@ private slots:
         many.tick();
         QCOMPARE(whole.count(), 1);
         QCOMPARE(cells.count(), 0);
+    }
+
+    void filesMakeATree()
+    {
+        FileModel files;
+        QAbstractItemModelTester tester {&files, QAbstractItemModelTester::FailureReportingMode::QtTest};
+        files.setFiles({{u"top/b/2.bin"_s, 30}, {u"top/b/10.bin"_s, 10}, {u"top/a.txt"_s, 60}, {u"top/b/c/x"_s, 100}});
+        files.setStates({{1, 1}, {0, 1}, {0.5, 6}, {0, 0}});
+        const auto names = [&]
+        {
+            QStringList all;
+            for (int row = 0; row < files.count(); ++row)
+                all.append(files.index(row).data().toString());
+            return all;
+        };
+        const auto of = [&](const int row, const int role) { return files.index(row).data(role); };
+        QCOMPARE(names(), (QStringList {u"top"_s, u"b"_s, u"a.txt"_s}));
+        QCOMPARE(of(0, FileModel::TickRole), 1);
+        QCOMPARE(of(0, FileModel::PriorityRole), int(FileModel::Mixed));
+        QCOMPARE(of(0, FileModel::ProgressRole), 0.6); // 60 of the 100 that are wanted
+        files.setStates({{1, 0}, {0, 0}, {0.5, 6}, {0, 0}});
+        QCOMPARE(of(1, FileModel::ProgressRole), 30.0 / 140); // nothing is wanted: then all of it counts
+        files.setStates({{1, 1}, {0, 1}, {0.5, 6}, {0, 0}});
+        files.fold(1, true);
+        QCOMPARE(names(), (QStringList {u"top"_s, u"b"_s, u"c"_s, u"2.bin"_s, u"10.bin"_s, u"a.txt"_s}));
+
+        QSignalSpy asked {&files, &FileModel::asked};
+        files.toggle(0); // some are wanted: the others become so too, and a.txt keeps its priority
+        QCOMPARE(asked.takeFirst(), (QVariantList {QVariant::fromValue(QList<int> {3}), int(FileModel::Normal)}));
+        files.setStates({{1, 1}, {0, 1}, {0.5, 6}, {0, 1}});
+        QCOMPARE(of(0, FileModel::TickRole), 2);
+        files.toggle(1);
+        QCOMPARE(asked.takeFirst(), (QVariantList {QVariant::fromValue(QList<int> {3, 0, 1}), int(FileModel::Skip)}));
+        files.fold(0, false);
+        QCOMPARE(files.count(), 1);
+        files.fold(0, true);
+        QCOMPARE(files.count(), 6);
+        files.setFiles({});
+        QCOMPARE(files.count(), 0);
+    }
+
+    void filesAreChosenByMouseAndKeys()
+    {
+        m_demo->torrents()->orderBy(TorrentModel::Name);
+        int row = 0;
+        while (m_demo->torrents()->at(row).id % 3)
+            ++row;
+        m_demo->selection()->click(row, false, false);
+        auto *tab = m_window->findChild<QQuickItem *>(u"filesTab"_s);
+        QTRY_VERIFY(tab->isVisible());
+        QTest::qWait(50);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, tab->mapToScene(QPointF(10, 10)).toPoint());
+        auto *list = m_window->findChild<QQuickItem *>(u"files"_s);
+        QTRY_VERIFY(m_demo->followFiles());
+        QTRY_COMPARE(list->property("count").toInt(), 5);
+        QTest::qWait(300);
+        shot(u"files"_s);
+        const auto tick = [&](const int line) { return m_demo->files()->index(line).data(FileModel::TickRole).toInt(); };
+        const auto at = [&](const int line, const int x) { return list->mapToScene(QPointF(x, Look_row * line + 15)).toPoint(); };
+        // The box of the second line, a folder one step in.
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, at(1, 12 + 18 + 20 + 9));
+        QTRY_COMPARE(tick(1), 0);
+        QCOMPARE(tick(0), 1);
+        // Its arrow.
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, at(1, 12 + 18 + 9));
+        QTRY_COMPARE(list->property("count").toInt(), 9);
+        shot(u"files-some"_s);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, at(1, 200));
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QTRY_COMPARE(tick(0), 2);
+        QTest::keyClick(m_window, Qt::Key_Left);
+        QTRY_COMPARE(list->property("count").toInt(), 5);
+
+        m_demo->selection()->clearSelection();
+        QTRY_VERIFY(!m_demo->followFiles());
+    }
+
+    void newOnesWaitWhenAsked()
+    {
+        QTest::keyClick(m_window, Qt::Key_O, Qt::ControlModifier);
+        QObject *adding = m_window->findChild<QObject *>(u"adding"_s);
+        QTRY_VERIFY(adding->property("opened").toBool());
+        m_window->findChild<QObject *>(u"source"_s)->setProperty("text", u"magnet:one"_s);
+        m_window->findChild<QObject *>(u"choosing"_s)->setProperty("checked", true);
+        shot(u"add-choose"_s);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(m_demo->followFiles());
+        QCOMPARE(m_demo->torrents()->at(m_demo->selection()->currentRow()).name, u"magnet:one"_s);
+        QCOMPARE(m_demo->torrents()->at(m_demo->selection()->currentRow()).state, Torrent::State::Stopped);
+    }
+
+    void settingsAreLookedAtBeforeTheyAreTaken()
+    {
+        const QVariantMap before = m_demo->settings();
+        QTest::keyClick(m_window, Qt::Key_Comma, Qt::ControlModifier);
+        QObject *settings = m_window->findChild<QObject *>(u"settings"_s);
+        QTRY_VERIFY(settings->property("opened").toBool());
+        QTest::qWait(150);
+        shot(u"settings"_s);
+        QObject *port = m_window->findChild<QObject *>(u"port"_s);
+        QObject *limit = m_window->findChild<QObject *>(u"downloadLimit"_s);
+        for (const QString &wrong : {u"0"_s, u"70000"_s, u"many"_s, u"80.5"_s, QString()})
+        {
+            port->setProperty("text", wrong);
+            QMetaObject::invokeMethod(settings, "accept_");
+            QVERIFY(settings->property("opened").toBool());
+            QVERIFY(!settings->property("problem").toString().isEmpty());
+            QCOMPARE(m_demo->settings(), before);
+        }
+        shot(u"settings-wrong"_s);
+        port->setProperty("text", u"7000"_s);
+        limit->setProperty("text", u"512"_s);
+        QMetaObject::invokeMethod(settings, "accept_");
+        QTRY_VERIFY(!settings->property("visible").toBool());
+        QVariantMap wanted = before;
+        wanted[u"port"_s] = 7000;
+        wanted[u"downloadLimit"_s] = 512;
+        for (const auto &[name, value] : wanted.asKeyValueRange())
+        {
+            if (name == u"folder")
+                QCOMPARE(QDir::cleanPath(QDir::fromNativeSeparators(m_demo->settings().value(name).toString())), QDir::cleanPath(value.toString()));
+            else
+                QCOMPARE(m_demo->settings().value(name).toDouble(), value.toDouble());
+        }
     }
 
     void problemsAreShown()

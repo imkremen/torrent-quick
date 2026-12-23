@@ -28,6 +28,7 @@ ApplicationWindow {
 
     Shortcut { sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
     Shortcut { sequences: [StandardKey.Open]; enabled: window.engine.ready; onActivated: adding.open() }
+    Shortcut { sequences: [StandardKey.Preferences, "Ctrl+,"]; enabled: window.engine.ready; onActivated: settings.open() }
     Shortcut { sequences: [StandardKey.Delete]; enabled: table.activeFocus && window.engine.selection.count > 0; onActivated: sure.open() }
 
     RowLayout {
@@ -47,6 +48,7 @@ ApplicationWindow {
             placeholderText: qsTr("Search")
             onTextChanged: window.engine.torrents.search = text
         }
+        ToolAction { glyph: "settings"; text: qsTr("Settings"); enabled: window.engine.ready; onClicked: settings.open(); Layout.leftMargin: 4 }
     }
 
     Filters {
@@ -77,9 +79,11 @@ ApplicationWindow {
                 onMenuWanted: actions.popup()
             }
             Details {
+                id: details
+                objectName: "details"
                 engine: window.engine
                 visible: window.engine.selection.count > 0
-                SplitView.preferredHeight: 170
+                SplitView.preferredHeight: showFiles ? 300 : 170
                 SplitView.minimumHeight: 80
             }
         }
@@ -126,7 +130,7 @@ ApplicationWindow {
         onAccepted: {
             // A link to a line, so several can be pasted at once.
             for (const one of source.text.split("\n"))
-                window.engine.add(one)
+                window.engine.add(one, choosing.checked)
             source.clear()
         }
 
@@ -145,7 +149,7 @@ ApplicationWindow {
                 wrapMode: TextEdit.WrapAnywhere
                 textFormat: TextEdit.PlainText
                 KeyNavigation.priority: KeyNavigation.BeforeItem
-                KeyNavigation.tab: choose
+                KeyNavigation.tab: choosing
                 Keys.onReturnPressed: event => {
                     if (event.modifiers & Qt.ShiftModifier || !adding.ready)
                         event.accepted = false
@@ -155,10 +159,30 @@ ApplicationWindow {
                 background: Rectangle { radius: Look.radius; color: Look.field; border.width: source.activeFocus ? 2 : 1; border.color: source.activeFocus ? Look.accent : Look.outline }
             }
         }
+        LookCheck {
+            id: choosing
+            objectName: "choosing"
+            text: qsTr("Choose what to download before it starts")
+        }
         LookButton {
             id: choose
-            text: qsTr("Choose files…")
+            text: qsTr("Open torrent files…")
             onClicked: files.open()
+        }
+    }
+
+    Settings {
+        id: settings
+        objectName: "settings"
+        engine: window.engine
+        onClosed: table.forceActiveFocus()
+    }
+
+    Connections {
+        target: window.engine
+        function onChooseFiles() {
+            details.showFiles = true
+            table.show(window.engine.selection.currentRow)
         }
     }
 
@@ -167,7 +191,7 @@ ApplicationWindow {
         fileMode: FileDialog.OpenFiles
         nameFilters: [qsTr("Torrent files (*.torrent)"), qsTr("All files (*)")]
         onAccepted: {
-            window.engine.addFiles(selectedFiles)
+            window.engine.addFiles(selectedFiles, choosing.checked)
             adding.close()
         }
     }
