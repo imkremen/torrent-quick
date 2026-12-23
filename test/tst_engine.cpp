@@ -12,6 +12,7 @@
 #include <libtorrent/session.hpp>
 #include <libtorrent/torrent_info.hpp>
 
+#include "base/bittorrent/session.h"
 #include "qbtengine.h"
 
 using namespace Qt::Literals;
@@ -74,7 +75,7 @@ private slots:
             port = finder.serverPort();
         }
         lt::file_storage files;
-        lt::add_files(files, (seeds + u"/sample.bin"_s).toStdString());
+        lt::add_files(files, QString(seeds + u"/sample.bin"_s).toStdString());
         lt::create_torrent torrent {files};
         lt::set_piece_hashes(torrent, seeds.toStdString());
         std::vector<char> packed;
@@ -94,7 +95,12 @@ private slots:
 
         const QString config = m_profile + u"/torrent-quick-test/config"_s;
         QVERIFY(QDir().mkpath(config));
-        QSettings settings {config + u"/qBittorrent.conf"_s, QSettings::IniFormat};
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+        const QString ending = u".ini"_s;
+#else
+        const QString ending = u".conf"_s;
+#endif
+        QSettings settings {config + u"/qBittorrent"_s + ending, QSettings::IniFormat};
         const QString session = u"BitTorrent/Session/"_s;
         settings.setValue(session + u"InterfaceAddress"_s, u"127.0.0.1"_s);
         settings.setValue(session + u"DefaultSavePath"_s, m_downloads);
@@ -107,6 +113,9 @@ private slots:
     {
         const auto engine = start();
         QVERIFY(engine->ready());
+        // Before anything is added: the settings above must have been read, or the test would go out into the network.
+        QCOMPARE(BitTorrent::Session::instance()->networkInterfaceAddress(), u"127.0.0.1"_s);
+        QVERIFY(!BitTorrent::Session::instance()->isDHTEnabled());
         QSignalSpy failed {engine.get(), &Engine::failed};
         engine->add(u"/no/such/file.torrent"_s);
         QTRY_COMPARE(failed.count(), 1);

@@ -3,12 +3,18 @@
 #include <QCommandLineParser>
 #include <QElapsedTimer>
 #include <QGuiApplication>
+#include <QIcon>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
 #include <QStyleHints>
 
+#ifdef Q_OS_WIN
+#include <windows.h>
+#endif
+
+#include "backdrop.h"
 #include "demo.h"
 #ifdef WITH_ENGINE
 #include "qbtengine.h"
@@ -54,6 +60,7 @@ namespace
 
 int main(int argc, char *argv[])
 {
+    Backdrop::prepare();
     QGuiApplication app {argc, argv};
     QGuiApplication::setApplicationName(u"torrent-quick"_s);
     // The controls are drawn by our own files, over the plainest style there is.
@@ -95,6 +102,10 @@ int main(int argc, char *argv[])
         catch (const std::exception &error)
         {
             qCritical("Cannot start: %s", error.what());
+#ifdef Q_OS_WIN
+            // There is no console to read it in.
+            MessageBoxW(nullptr, L"The program is already running with these settings.", L"Torrents", MB_ICONINFORMATION);
+#endif
             return 1;
         }
     }
@@ -109,6 +120,11 @@ int main(int argc, char *argv[])
     else
         QObject::connect(torrents.get(), &Engine::readyChanged, &app, addGiven);
 
+    QGuiApplication::setWindowIcon(QIcon(u":/app/torrent-quick.svg"_s));
+    const bool picture = options.isSet(u"measure"_s) || options.isSet(u"shot"_s);
+    if (!picture)
+        Backdrop::prepareWindows();
+
     QQmlApplicationEngine engine; // after the torrents, so that the window goes first at the end
     engine.setInitialProperties({{u"engine"_s, QVariant::fromValue(torrents.get())}, {u"look"_s, options.value(u"look"_s)}, {u"scheme"_s, options.value(u"scheme"_s)}});
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, &app, [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
@@ -117,6 +133,8 @@ int main(int argc, char *argv[])
         return 1;
 
     auto *window = qobject_cast<QQuickWindow *>(engine.rootObjects().first());
+    if (!picture)
+        window->setProperty("backdrop", Backdrop::put(window));
     if (options.isSet(u"measure"_s))
     {
         QTimer::singleShot(500, window, [&] { measure(window, static_cast<Demo &>(*torrents)); QCoreApplication::quit(); });

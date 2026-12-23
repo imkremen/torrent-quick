@@ -9,6 +9,8 @@ ApplicationWindow {
     required property Engine engine
     property string look
     property string scheme
+    /** The system draws the ground of the window itself. */
+    property bool backdrop: false
 
     width: 1180
     height: 720
@@ -16,7 +18,7 @@ ApplicationWindow {
     minimumHeight: 400
     visible: true
     title: qsTr("Torrents")
-    color: Look.window
+    color: backdrop && Look.name === "fluent" ? "transparent" : Look.window
 
     Component.onCompleted: {
         Look.wantedName = look

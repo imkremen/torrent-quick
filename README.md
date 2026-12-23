@@ -8,6 +8,7 @@ The engine is the one of qBittorrent 5.3.1, taken as it is; the window is new. N
 - Order, search, filters, columns that can be moved, resized (double click: usual width) and hidden (right click on a title)
 - Selection by click, Ctrl, Shift, dragging, arrows, Page Up/Down, Home/End, Ctrl+A; Ctrl+O adds, Ctrl+F searches, Delete removes
 - Light and dark as in the system; the accent colour of the system on Windows and macOS
+- On Windows 11: Mica behind the panels and the Segoe UI Variable font
 
 Settings and torrents are kept under its own name, apart from an installed qBittorrent.
 
@@ -25,19 +26,31 @@ Needs CMake, a C++20 compiler, Qt 6.10 (Quick, Quick Controls, Svg, Sql, Xml, Li
 
 `-DENGINE=OFF` builds the window alone, with made-up torrents, in seconds.
 
+### Windows
+
+In the UCRT64 shell of [MSYS2](https://www.msys2.org):
+
+    P=mingw-w64-ucrt-x86_64
+    pacman -S $P-{gcc,cmake,ninja,qt6-declarative,qt6-svg,qt6-tools,libtorrent-rasterbar,boost,openssl,zlib}
+    cmake -G Ninja -S . -B build && cmake --build build
+    tools/package-windows.sh
+
+The last line makes `dist/torrent-quick`, a folder that runs on its own.
+
 ## How it is put together
 
 - `engine` — qBittorrent as a git submodule. Only its `src/base` is built, and nothing in it is changed. For a newer release, check out its tag there and run the tests.
 - `src/engine` — what the window needs of an engine; `src/qbtengine` is the real one, `src/demo` pretends
-- `src/torrentmodel` — filter, search and order in one model. QSortFilterProxyModel took about 700–1000 ms for one update of 20,000 torrents, this one about 6 ms.
+- `src/torrentmodel` — filter, search and order in one model. QSortFilterProxyModel took about 700–1000 ms for one update of 20,000 torrents, this one needs 1–6 ms, and the window some 10–35 ms to show it.
+- `src/backdrop` — what only Windows 11 needs
 - `src/rowselection` — selection of whole rows
 - `qml/Look.qml` — all colours and measures of the three looks
 - `test/tst_window` uses the window with mouse and keyboard; `test/tst_engine` downloads from a second client over 127.0.0.1
 
 ## Not done or not known
 
-- No window yet for settings, files of a torrent, trackers, peers, categories, RSS or search. Settings can be changed in `qBittorrent.conf` in the settings folder.
-- Not yet built or looked at on Windows and macOS.
+- No window yet for settings, files of a torrent, trackers, peers, categories, RSS or search. Settings can be changed in `qBittorrent.conf` (`qBittorrent.ini` on Windows and macOS) in the settings folder.
+- Not yet built or looked at on macOS. The Windows program is not signed and has no installer.
 - Other clients see it as qBittorrent, since the engine says so.
 - When the program is killed or the system ends it by a signal, the last progress is not saved at once; torrents are then checked again.
 - A second start only says that the program is already running; it does not hand over its torrents.

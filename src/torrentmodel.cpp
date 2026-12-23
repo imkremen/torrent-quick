@@ -64,6 +64,7 @@ void TorrentModel::update(const QList<Torrent> &torrents)
     m_present = m_torrents.size();
     QHash<int, qsizetype> places;
     places.reserve(m_present);
+    QList<Columns> changes(m_present); // by the place in m_torrents
     for (qsizetype i = 0; i < m_present; ++i)
         places.insert(m_torrents.at(i).id, i);
     for (Row &row : m_rows)
@@ -71,6 +72,7 @@ void TorrentModel::update(const QList<Torrent> &torrents)
         const auto place = places.constFind(row.id);
         if (place != places.cend())
         {
+            changes[*place] = changed(before.at(row.at), m_torrents.at(*place));
             row.at = *place;
             continue;
         }
@@ -80,8 +82,56 @@ void TorrentModel::update(const QList<Torrent> &torrents)
     }
     arrange();
     m_torrents.resize(m_present);
-    if (!m_rows.isEmpty())
-        emit dataChanged(index(0, 0), index(int(m_rows.size()) - 1, ColumnCount - 1));
+
+    // Only what is different is told: views look at every cell they are told of, which took Qt 6.12
+    // 0.15 s a second for 3000 torrents. Neighbours with the same columns are told together.
+    struct Change
+    {
+        int first;
+        int last;
+        Columns columns;
+    };
+    QList<Change> all;
+    for (int row = 0; row < m_rows.size(); ++row)
+    {
+        const Columns columns = changes.at(m_rows.at(row).at);
+        if (columns.last < columns.first)
+            continue;
+        if (!all.isEmpty() && all.last().last == row - 1 && all.last().columns == columns)
+            all.last().last = row;
+        else
+            all.append({row, row, columns});
+    }
+    // Each telling has its price as well. From about here on it is cheaper to let views read again what they show.
+    if (all.size() > 1000)
+    {
+        emit layoutAboutToBeChanged({}, VerticalSortHint);
+        emit layoutChanged({}, VerticalSortHint);
+        return;
+    }
+    for (const Change &change : std::as_const(all))
+        emit dataChanged(index(change.first, change.columns.first), index(change.last, change.columns.last));
+}
+
+TorrentModel::Columns TorrentModel::changed(const Torrent &before, const Torrent &now)
+{
+    Columns columns;
+    const auto note = [&](const bool different, const int first, const int last)
+    {
+        if (different)
+            columns = {std::min(columns.first, first), std::max(columns.last, last)};
+    };
+    // The state gives the icon beside the name its shape and colours the progress.
+    note(before.name != now.name || before.state != now.state, Name, Eta);
+    note(before.size != now.size || before.progress != now.progress, Size, Eta);
+    note(before.seeds != now.seeds, Seeds, Seeds);
+    note(before.peers != now.peers, Peers, Peers);
+    note(before.down != now.down, Down, Eta);
+    note(before.up != now.up, Up, Up);
+    note(before.ratio != now.ratio, Ratio, Ratio);
+    note(before.category != now.category, Category, Category);
+    note(before.added != now.added, Added, Added);
+    return columns;
 }
 
 void TorrentModel::setFilter(const int filter)

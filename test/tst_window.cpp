@@ -278,6 +278,57 @@ private slots:
         QTRY_VERIFY(m_demo->torrents()->rowCount() >= 502);
     }
 
+    void everyChangeIsTold()
+    {
+        TorrentModel &model = *m_demo->torrents();
+        for (const int order : {int(TorrentModel::Name), int(TorrentModel::Down)})
+        {
+            model.orderBy(order);
+            const auto cells = [&]
+            {
+                QStringList all;
+                for (int row = 0; row < model.rowCount(); ++row)
+                    for (int column = 0; column < model.columnCount(); ++column)
+                        all.append(model.index(row, column).data().toString() + u' ' + (column == TorrentModel::Name || column == TorrentModel::Status
+                            ? QString::number(model.index(row, column).data(TorrentModel::StateRole).toInt()) : QString()));
+                return all;
+            };
+            QStringList known = cells();
+            // A view that believes only what it is told.
+            const auto reread = [&](const int top, const int left, const int bottom, const int right)
+            {
+                const QStringList now = cells();
+                for (int row = top; row <= bottom; ++row)
+                    for (int column = left; column <= right; ++column)
+                        known[row * model.columnCount() + column] = now.at(row * model.columnCount() + column);
+            };
+            QObject view;
+            connect(&model, &QAbstractItemModel::layoutChanged, &view, [&] { known = cells(); });
+            connect(&model, &QAbstractItemModel::dataChanged, &view, [&](const QModelIndex &from, const QModelIndex &to)
+            {
+                reread(from.row(), from.column(), to.row(), to.column());
+            });
+            m_demo->selection()->click(3, false, false);
+            m_demo->selection()->click(9, false, true);
+            m_demo->stopSelected();
+            QCOMPARE(known, cells());
+            m_demo->tick();
+            QCOMPARE(known, cells());
+            m_demo->startSelected();
+            QCOMPARE(known, cells());
+        }
+    }
+
+    void manyChangesAreShownToo()
+    {
+        Demo many {12'000};
+        QSignalSpy cells {many.torrents(), &QAbstractItemModel::dataChanged};
+        QSignalSpy whole {many.torrents(), &QAbstractItemModel::layoutChanged};
+        many.tick();
+        QCOMPARE(whole.count(), 1);
+        QCOMPARE(cells.count(), 0);
+    }
+
     void problemsAreShown()
     {
         auto *problem = m_window->findChild<QQuickItem *>(u"problem"_s);

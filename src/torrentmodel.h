@@ -72,6 +72,15 @@ private:
         bool operator==(const Row &) const = default;
     };
 
+    /** From the first to the last; none when the last is before the first. */
+    struct Columns
+    {
+        int first = ColumnCount;
+        int last = -1;
+        bool operator==(const Columns &) const = default;
+    };
+
+    static Columns changed(const Torrent &before, const Torrent &now);
     QString text(const Torrent &torrent, int column) const;
     bool accepts(const Torrent &torrent) const;
     bool before(const Row &left, const Row &right) const;
