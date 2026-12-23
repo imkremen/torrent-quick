@@ -455,6 +455,20 @@ private slots:
         }
     }
 
+    void columnsAreHiddenByTheirMenu()
+    {
+        const QPoint title = m_header->mapToScene(QPointF(350, 15)).toPoint();
+        QTRY_COMPARE(columnWidth(1), 86);
+        QTest::mouseClick(m_window, Qt::RightButton, {}, title);
+        QObject *menu = m_window->findChild<QObject *>(u"columns"_s);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        shot(u"menu"_s);
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTest::keyClick(m_window, Qt::Key_Return);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+        QTRY_VERIFY(columnWidth(1) <= 0);
+    }
+
     void problemsAreShown()
     {
         auto *problem = m_window->findChild<QQuickItem *>(u"problem"_s);

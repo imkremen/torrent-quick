@@ -387,6 +387,7 @@ FocusScope {
 
     LookMenu {
         id: columns
+        objectName: "columns"
 
         Repeater {
             model: root.usualWidths.length - 1
