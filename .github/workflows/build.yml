@@ -8,12 +8,17 @@ permissions:
 
 jobs:
   macos:
-    runs-on: macos-15
+    # Several, since GitHub does not always have a free one of each.
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [macos-26, macos-15, macos-15-intel]
+    runs-on: ${{ matrix.machine }}
     steps:
       - uses: actions/checkout@v5
         with: { submodules: true }
       - run: brew install ninja qt libtorrent-rasterbar boost openssl@3
-      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 -DCMAKE_PREFIX_PATH="$(brew --prefix)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
+      - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_DEPLOYMENT_TARGET="$(sw_vers -productVersion | cut -d. -f1).0" -DCMAKE_PREFIX_PATH="$(brew --prefix)" -DOPENSSL_ROOT_DIR="$(brew --prefix openssl@3)"
       - run: cmake --build build
       - name: Tests, with pictures of the window
         run: |
@@ -24,7 +29,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: macos
+          name: ${{ matrix.machine }}
           path: |
             shots
             dist/torrent-quick.dmg
