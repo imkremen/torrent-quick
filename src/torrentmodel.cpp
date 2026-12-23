@@ -1,0 +1,308 @@
+#include "torrentmodel.h"
+
+#include <algorithm>
+#include <compare>
+#include <limits>
+#include <utility>
+
+#include <QDateTime>
+#include <QHash>
+#include <QLocale>
+
+TorrentModel::TorrentModel(QObject *parent)
+    : QAbstractTableModel(parent)
+{
+    m_collator.setNumericMode(true);
+    m_collator.setCaseSensitivity(Qt::CaseInsensitive);
+}
+
+int TorrentModel::rowCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : int(m_rows.size()); }
+int TorrentModel::columnCount(const QModelIndex &parent) const { return parent.isValid() ? 0 : ColumnCount; }
+
+QVariant TorrentModel::data(const QModelIndex &index, const int role) const
+{
+    if (!checkIndex(index, CheckIndexOption::IndexIsValid))
+        return {};
+
+    const Torrent &torrent = at(index.row());
+    switch (role)
+    {
+    case Qt::DisplayRole:
+        return text(torrent, index.column());
+    case StateRole:
+        return int(torrent.state);
+    case ProgressRole:
+        return torrent.progress;
+    case NumericRole:
+        return isNumeric(index.column());
+    }
+    return {};
+}
+
+QVariant TorrentModel::headerData(const int section, const Qt::Orientation orientation, const int role) const
+{
+    if (orientation != Qt::Horizontal || section < 0 || section >= ColumnCount)
+        return {};
+    if (role == NumericRole)
+        return isNumeric(section);
+    if (role != Qt::DisplayRole)
+        return {};
+
+    const QString names[] = {tr("Name"), tr("Size"), tr("Progress"), tr("Status"), tr("Seeds"), tr("Peers")
+        , tr("Download"), tr("Upload"), tr("Time left"), tr("Ratio"), tr("Category"), tr("Added")};
+    return names[section];
+}
+
+QHash<int, QByteArray> TorrentModel::roleNames() const
+{
+    return {{Qt::DisplayRole, "display"}, {StateRole, "torrentState"}, {ProgressRole, "progress"}, {NumericRole, "numeric"}};
+}
+
+void TorrentModel::update(const QList<Torrent> &torrents)
+{
+    const QList<Torrent> before = std::exchange(m_torrents, torrents);
+    m_present = m_torrents.size();
+    QHash<int, qsizetype> places;
+    places.reserve(m_present);
+    for (qsizetype i = 0; i < m_present; ++i)
+        places.insert(m_torrents.at(i).id, i);
+    for (Row &row : m_rows)
+    {
+        const auto place = places.constFind(row.id);
+        if (place != places.cend())
+        {
+            row.at = *place;
+            continue;
+        }
+        // Removed ones are kept behind the others until their rows are gone, as views may still ask for them.
+        m_torrents.append(before.at(row.at));
+        row.at = m_torrents.size() - 1;
+    }
+    arrange();
+    m_torrents.resize(m_present);
+    if (!m_rows.isEmpty())
+        emit dataChanged(index(0, 0), index(int(m_rows.size()) - 1, ColumnCount - 1));
+}
+
+void TorrentModel::setFilter(const int filter)
+{
+    if (filter == m_filter)
+        return;
+    m_filter = filter;
+    arrange();
+    emit filterChanged();
+}
+
+void TorrentModel::setSearch(const QString &search)
+{
+    const QStringList words = search.split(u' ', Qt::SkipEmptyParts);
+    if (words == m_words)
+        return;
+    m_words = words;
+    arrange();
+    emit searchChanged();
+}
+
+void TorrentModel::orderBy(const int column)
+{
+    // Numbers are mostly looked at from the greatest down, names from A on.
+    const bool first = isNumeric(column) || column == Added;
+    m_descending = column == m_column && m_descending == first ? !first : first;
+    m_column = column;
+    arrange();
+    emit orderChanged();
+}
+
+void TorrentModel::arrange()
+{
+    const qsizetype shownBefore = m_rows.size();
+    QList<bool> present(m_present, false);
+    QList<Row> rows;
+    QList<Row> gone;
+    for (const Row &row : std::as_const(m_rows))
+    {
+        const bool stays = row.at < m_present && accepts(m_torrents.at(row.at));
+        (stays ? rows : gone).append(row);
+        if (stays)
+            present[row.at] = true;
+    }
+
+    // Those that leave go to the end first and are then taken away in one piece.
+    if (!gone.isEmpty())
+    {
+        const int left = int(rows.size());
+        reorder(rows + gone);
+        beginRemoveRows({}, left, int(m_rows.size()) - 1);
+        m_rows.resize(left);
+        endRemoveRows();
+    }
+
+    QList<Row> fresh;
+    for (qsizetype i = 0; i < m_present; ++i)
+    {
+        if (!present.at(i) && accepts(m_torrents.at(i)))
+            fresh.append({m_torrents.at(i).id, i});
+    }
+    if (!fresh.isEmpty())
+    {
+        beginInsertRows({}, int(m_rows.size()), int(m_rows.size() + fresh.size()) - 1);
+        m_rows.append(fresh);
+        endInsertRows();
+    }
+
+    const auto less = [this](const Row &left, const Row &right) { return before(left, right); };
+    // Mostly the order still holds, and to see that is much cheaper than to sort.
+    if (!std::ranges::is_sorted(std::as_const(m_rows), less))
+    {
+        rows = m_rows;
+        std::ranges::sort(rows, less);
+        reorder(rows);
+    }
+    if (m_rows.size() != shownBefore)
+        emit shownChanged();
+}
+
+void TorrentModel::reorder(const QList<Row> &rows)
+{
+    if (rows == m_rows)
+        return;
+    emit layoutAboutToBeChanged({}, VerticalSortHint);
+    const QModelIndexList from = persistentIndexList();
+    QHash<int, int> places;
+    if (!from.isEmpty())
+    {
+        places.reserve(rows.size());
+        for (int row = 0; row < rows.size(); ++row)
+            places.insert(rows.at(row).id, row);
+    }
+    QModelIndexList to;
+    to.reserve(from.size());
+    for (const QModelIndex &one : from)
+        to.append(index(places.value(m_rows.at(one.row()).id), one.column()));
+    m_rows = rows;
+    changePersistentIndexList(from, to);
+    emit layoutChanged({}, VerticalSortHint);
+}
+
+bool TorrentModel::passes(const Torrent &torrent, const int filter)
+{
+    using State = Torrent::State;
+    switch (filter)
+    {
+    case Downloading: return torrent.progress < 1 && torrent.state != State::Stopped && torrent.state != State::Error;
+    case Seeding: return torrent.state == State::Seeding;
+    case Completed: return torrent.progress >= 1;
+    case Running: return torrent.state != State::Stopped;
+    case Stopped: return torrent.state == State::Stopped;
+    case Active: return torrent.down > 0 || torrent.up > 0;
+    case Checking: return torrent.state == State::Checking;
+    case Errored: return torrent.state == State::Error;
+    default: return true;
+    }
+}
+
+bool TorrentModel::accepts(const Torrent &torrent) const
+{
+    return passes(torrent, m_filter)
+        && std::ranges::all_of(m_words, [&](const QString &word) { return torrent.name.contains(word, Qt::CaseInsensitive); });
+}
+
+bool TorrentModel::before(const Row &left, const Row &right) const
+{
+    const Torrent &a = m_torrents.at(left.at);
+    const Torrent &b = m_torrents.at(right.at);
+    const auto order = [&]() -> std::partial_ordering
+    {
+        switch (m_column)
+        {
+        case Name: return m_collator.compare(a.name, b.name) <=> 0;
+        case Size: return a.size <=> b.size;
+        case Progress: return a.progress <=> b.progress;
+        case Status: return int(a.state) <=> int(b.state);
+        case Seeds: return a.seeds <=> b.seeds;
+        case Peers: return a.peers <=> b.peers;
+        case Down: return a.down <=> b.down;
+        case Up: return a.up <=> b.up;
+        case Eta: return secondsLeft(a) <=> secondsLeft(b);
+        case Ratio: return a.ratio <=> b.ratio;
+        case Category: return m_collator.compare(a.category, b.category) <=> 0;
+        default: return a.added <=> b.added;
+        }
+    }();
+    // Equal rows need an order of their own, or they would jump at every update.
+    if (order == 0)
+        return a.id < b.id;
+    return m_descending ? order > 0 : order < 0;
+}
+
+bool TorrentModel::isNumeric(const int column)
+{
+    switch (column)
+    {
+    case Name: case Progress: case Status: case Category: case Added:
+        return false;
+    default:
+        return true;
+    }
+}
+
+QString TorrentModel::bytes(const qint64 count) { return QLocale().formattedDataSize(count, count < 1024 ? 0 : 1); }
+QString TorrentModel::speed(const qint64 perSecond) { return perSecond > 0 ? tr("%1/s").arg(bytes(perSecond)) : QString(); }
+
+QString TorrentModel::stateName(const Torrent::State state)
+{
+    switch (state)
+    {
+    case Torrent::State::Downloading: return tr("Downloading");
+    case Torrent::State::Seeding: return tr("Seeding");
+    case Torrent::State::Completed: return tr("Completed");
+    case Torrent::State::Stopped: return tr("Stopped");
+    case Torrent::State::Queued: return tr("Queued");
+    case Torrent::State::Stalled: return tr("Stalled");
+    case Torrent::State::Checking: return tr("Checking");
+    case Torrent::State::Error: return tr("Error");
+    }
+    return {};
+}
+
+qint64 TorrentModel::secondsLeft(const Torrent &torrent)
+{
+    if (torrent.progress >= 1)
+        return 0;
+    // Without speed there is no end in sight: such rows sort after all others.
+    return torrent.down > 0 ? qint64(double(torrent.size) * (1 - torrent.progress) / double(torrent.down)) : std::numeric_limits<qint64>::max();
+}
+
+QString TorrentModel::duration(const qint64 seconds)
+{
+    if (seconds <= 0)
+        return {};
+    if (seconds > 100 * 86400)
+        return QStringLiteral("∞");
+    if (seconds >= 86400)
+        return tr("%1 d %2 h").arg(seconds / 86400).arg(seconds % 86400 / 3600);
+    if (seconds >= 3600)
+        return tr("%1 h %2 min").arg(seconds / 3600).arg(seconds % 3600 / 60);
+    return seconds >= 60 ? tr("%1 min").arg(seconds / 60) : tr("%1 s").arg(seconds);
+}
+
+QString TorrentModel::text(const Torrent &torrent, const int column) const
+{
+    switch (column)
+    {
+    case Name: return torrent.name;
+    case Size: return bytes(torrent.size);
+    // Rounded down: 100 % must mean that nothing is missing.
+    case Progress: return QLocale().toString(std::floor(torrent.progress * 1000) / 10, 'f', torrent.progress >= 1 ? 0 : 1) + u'%';
+    case Status: return stateName(torrent.state);
+    case Seeds: return QString::number(torrent.seeds);
+    case Peers: return QString::number(torrent.peers);
+    case Down: return speed(torrent.down);
+    case Up: return speed(torrent.up);
+    case Eta: return duration(secondsLeft(torrent));
+    case Ratio: return QLocale().toString(torrent.ratio, 'f', 2);
+    case Category: return torrent.category;
+    case Added: return QLocale().toString(QDateTime::fromSecsSinceEpoch(torrent.added), QLocale::ShortFormat);
+    }
+    return {};
+}

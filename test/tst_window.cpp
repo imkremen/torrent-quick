@@ -1,0 +1,267 @@
+#include <QAbstractItemModelTester>
+#include <QQmlApplicationEngine>
+#include <QQuickItem>
+#include <QQuickStyle>
+#include <QQuickWindow>
+#include <QSignalSpy>
+#include <QtTest>
+
+#include "demo.h"
+
+using namespace Qt::Literals;
+
+/** Uses the real window as a person would, with mouse and keyboard. */
+class TestWindow final : public QObject
+{
+    Q_OBJECT
+
+    std::unique_ptr<Demo> m_demo;
+    std::unique_ptr<QQmlApplicationEngine> m_engine;
+    QQuickWindow *m_window = nullptr;
+    QQuickItem *m_table = nullptr;
+    QQuickItem *m_header = nullptr;
+    static constexpr int rowHeight = 30;
+
+    QPoint cell(const int row, const int x = 60) const
+    {
+        return m_table->mapToScene(QPointF(x, row * rowHeight + rowHeight / 2 - m_table->property("contentY").toReal())).toPoint();
+    }
+    QPoint title(const int x) const { return m_header->mapToScene(QPointF(x, 16)).toPoint(); }
+    void click(const int row, const Qt::KeyboardModifiers modifiers = {}, const Qt::MouseButton button = Qt::LeftButton)
+    {
+        QTest::mouseClick(m_window, button, modifiers, cell(row));
+    }
+    QList<int> selected() const
+    {
+        QList<int> rows;
+        for (const QModelIndex &index : m_demo->selection()->selectedRows())
+            rows.append(index.row());
+        std::ranges::sort(rows);
+        return rows;
+    }
+    QString name(const int row) const { return m_demo->torrents()->index(row, 0).data().toString(); }
+    int columnWidth(const int column) const
+    {
+        qreal width = 0;
+        QMetaObject::invokeMethod(m_table, "columnWidth", Q_RETURN_ARG(qreal, width), Q_ARG(int, column));
+        return int(width);
+    }
+
+private slots:
+    void initTestCase()
+    {
+        QQuickStyle::setStyle(u"Basic"_s);
+        QTest::failOnWarning();
+    }
+
+    void init()
+    {
+        m_demo = std::make_unique<Demo>(500);
+        m_engine = std::make_unique<QQmlApplicationEngine>();
+        m_engine->setInitialProperties({{u"engine"_s, QVariant::fromValue(m_demo.get())}, {u"look"_s, u"fluent"_s}, {u"scheme"_s, u"dark"_s}});
+        m_engine->loadFromModule("TorrentQuick", "Main");
+        QVERIFY(!m_engine->rootObjects().isEmpty());
+        m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().first());
+        m_table = m_window->findChild<QQuickItem *>(u"table"_s);
+        m_header = m_window->findChild<QQuickItem *>(u"header"_s);
+        QVERIFY(m_table && m_header);
+        QVERIFY(QTest::qWaitForWindowActive(m_window));
+        QTRY_VERIFY(m_table->property("rows").toInt() == 500);
+    }
+
+    void cleanup()
+    {
+        m_engine.reset();
+        m_demo.reset();
+    }
+
+    void modelsKeepTheRules()
+    {
+        QAbstractItemModelTester tester {m_demo->torrents(), QAbstractItemModelTester::FailureReportingMode::QtTest};
+        m_demo->torrents()->orderBy(TorrentModel::Down);
+        for (int i = 0; i < 5; ++i)
+            m_demo->tick();
+        m_demo->add();
+        m_demo->torrents()->setFilter(TorrentModel::Seeding);
+        m_demo->selection()->all();
+        m_demo->removeSelected();
+        QCOMPARE(m_demo->torrents()->rowCount(), 0);
+        m_demo->torrents()->setFilter(TorrentModel::All);
+        QVERIFY(m_demo->torrents()->rowCount() > 0);
+    }
+
+    void clicksSelectRows()
+    {
+        click(2);
+        QCOMPARE(selected(), QList<int>({2}));
+        click(5, Qt::ShiftModifier);
+        QCOMPARE(selected(), QList<int>({2, 3, 4, 5}));
+        click(3, Qt::ControlModifier);
+        QCOMPARE(selected(), QList<int>({2, 4, 5}));
+        click(7);
+        QCOMPARE(selected(), QList<int>({7}));
+    }
+
+    void rightButtonKeepsTheSelection()
+    {
+        click(2);
+        click(4, Qt::ShiftModifier);
+        click(3, {}, Qt::RightButton);
+        QCOMPARE(selected(), QList<int>({2, 3, 4}));
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(m_table->parentItem()->parentItem()->hasActiveFocus() || m_window->activeFocusItem());
+        QTest::qWait(250);
+        click(8, {}, Qt::RightButton);
+        QCOMPARE(selected(), QList<int>({8}));
+    }
+
+    void keysMoveTheSelection()
+    {
+        click(1);
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QCOMPARE(selected(), QList<int>({2}));
+        QTest::keyClick(m_window, Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(selected(), QList<int>({2, 3}));
+        QTest::keyClick(m_window, Qt::Key_End);
+        QCOMPARE(selected(), QList<int>({499}));
+        QTRY_VERIFY(m_table->property("contentY").toReal() > 13000);
+        QTest::keyClick(m_window, Qt::Key_Home);
+        QCOMPARE(selected(), QList<int>({0}));
+        QTRY_COMPARE(m_table->property("contentY").toReal(), 0.0);
+        QTest::keyClick(m_window, Qt::Key_A, Qt::ControlModifier);
+        QCOMPARE(selected().size(), 500);
+    }
+
+    void selectionStaysWithItsTorrent()
+    {
+        click(6);
+        const QString chosen = name(6);
+        const int id = m_demo->torrents()->at(6).id;
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, title(100)); // by name
+        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Name));
+        QCOMPARE(selected().size(), 1);
+        const int row = selected().constFirst();
+        QCOMPARE(name(row), chosen);
+        QCOMPARE(m_demo->torrents()->at(row).id, id);
+    }
+
+    void titlesOrder()
+    {
+        const auto *view = m_demo->torrents();
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, title(340)); // size
+        QCOMPARE(view->orderColumn(), int(TorrentModel::Size));
+        const auto size = [&](const int row) { return view->at(row).size; };
+        for (int row = 1; row < view->rowCount(); ++row)
+            QVERIFY(size(row - 1) >= size(row));
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, title(340));
+        for (int row = 1; row < view->rowCount(); ++row)
+            QVERIFY(size(row - 1) <= size(row));
+    }
+
+    void columnsCanBeResized()
+    {
+        QCOMPARE(columnWidth(0), 300);
+        const QPoint edge = title(297);
+        QTest::mouseMove(m_window, edge - QPoint(20, 0));
+        QTest::qWait(30);
+        QTest::mouseMove(m_window, edge);
+        QTest::qWait(30);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, edge);
+        for (int x = 0; x <= 80; x += 8)
+            QTest::mouseMove(m_window, edge + QPoint(x, 0));
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, edge + QPoint(80, 0));
+        QTRY_COMPARE(columnWidth(0), 380);
+        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Added)); // and did not order
+    }
+
+    void columnsCanBeMoved()
+    {
+        // Where the column of sizes stands.
+        const auto place = [&]
+        {
+            int place = -1;
+            QMetaObject::invokeMethod(m_window->findChild<QObject *>(u"torrents"_s), "placeOf", Q_RETURN_ARG(int, place), Q_ARG(int, int(TorrentModel::Size)));
+            return place;
+        };
+        QCOMPARE(place(), 1);
+        const QPoint from = title(340);
+        QTest::mouseMove(m_window, from);
+        QTest::qWait(30);
+        QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+        for (int x = 0; x <= 170; x += 10)
+        {
+            QTest::mouseMove(m_window, from + QPoint(x, 0));
+            QTest::qWait(5);
+        }
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, from + QPoint(170, 0));
+        QTRY_COMPARE(place(), 2);
+        QTRY_COMPARE(columnWidth(1), 130); // the width went along
+        QCOMPARE(columnWidth(2), 86);
+        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Added));
+    }
+
+    void columnsCanBeHidden()
+    {
+        QObject *table = m_window->findChild<QObject *>(u"torrents"_s);
+        QMetaObject::invokeMethod(table, "setHidden", Q_ARG(int, 4), Q_ARG(bool, true));
+        QTRY_VERIFY(columnWidth(4) <= 0);
+        QMetaObject::invokeMethod(table, "setHidden", Q_ARG(int, 4), Q_ARG(bool, false));
+        QTRY_COMPARE(columnWidth(4), 64);
+    }
+
+    void searchAndFilters()
+    {
+        QTest::keyClick(m_window, Qt::Key_F, Qt::ControlModifier);
+        for (const char letter : "ubuntu 1")
+        {
+            if (letter)
+                QTest::keyClick(m_window, letter);
+        }
+        const auto *view = m_demo->torrents();
+        QVERIFY(view->rowCount() > 0 && view->rowCount() < 500);
+        for (int row = 0; row < view->rowCount(); ++row)
+            QVERIFY(name(row).contains(u"ubuntu") && name(row).contains(u'1'));
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QCOMPARE(view->rowCount(), 500);
+
+        auto *filters = m_window->findChild<QQuickItem *>(u"filters"_s);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, filters->mapToScene(QPointF(60, 5 * 34 + 16)).toPoint());
+        QCOMPARE(view->filter(), int(TorrentModel::Stopped));
+        QCOMPARE(view->rowCount(), m_demo->counts().at(TorrentModel::Stopped));
+    }
+
+    void stopStartRemove()
+    {
+        m_demo->torrents()->setFilter(TorrentModel::Stopped);
+        const int stopped = m_demo->torrents()->rowCount();
+        click(0);
+        m_demo->startSelected();
+        QCOMPARE(m_demo->torrents()->rowCount(), stopped - 1);
+
+        m_demo->torrents()->setFilter(TorrentModel::All);
+        click(0);
+        click(2, Qt::ShiftModifier);
+        QTest::keyClick(m_window, Qt::Key_Delete);
+        QObject *sure = m_window->findChild<QObject *>(u"sure"_s);
+        QTRY_VERIFY(sure->property("opened").toBool());
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!sure->property("visible").toBool());
+        QCOMPARE(m_demo->torrents()->rowCount(), 500);
+        m_demo->removeSelected();
+        QCOMPARE(m_demo->torrents()->rowCount(), 497);
+    }
+
+    void scrollingStaysAtUpdates()
+    {
+        m_table->setProperty("contentY", 3000.0);
+        for (int i = 0; i < 5; ++i)
+        {
+            m_demo->tick();
+            QTest::qWait(20);
+        }
+        QCOMPARE(m_table->property("contentY").toReal(), 3000.0);
+    }
+};
+
+QTEST_MAIN(TestWindow)
+#include "tst_window.moc"

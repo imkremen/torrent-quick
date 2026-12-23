@@ -1,0 +1,403 @@
+import QtQuick
+import QtQuick.Controls.Basic
+import Qt.labs.qmlmodels
+
+/** The torrents: any number of them, with columns that can be ordered by, moved, resized and hidden. */
+FocusScope {
+    id: root
+
+    required property Engine engine
+    readonly property RowSelection selection: engine.selection
+    readonly property TorrentModel torrents: engine.torrents
+    readonly property var usualWidths: [300, 86, 130, 110, 64, 64, 100, 100, 92, 64, 96, 130]
+    property var hidden: ({ 9: 1 }) // by column; the width it had, 0 when shown
+    readonly property int headerHeight: Look.row + 2
+
+    signal menuWanted
+
+    // The view counts columns as they stand on the screen, the model as they were made: "place" is the first.
+    function placeOf(column: int): int {
+        return table.cellAtIndex(torrents.index(0, column)).x
+    }
+    function setHidden(column: int, value: bool) {
+        const place = placeOf(column)
+        const next = Object.assign({}, hidden)
+        // The width is kept, to come back with the column.
+        next[column] = value ? Math.max(1, table.explicitColumnWidth(place)) : 0
+        table.setColumnWidth(place, value ? 0 : hidden[column] > 1 ? hidden[column] : usualWidths[column])
+        hidden = next
+    }
+    function moveColumn(from: int, to: int) {
+        if (from >= 0 && to >= 0 && from !== to)
+            table.moveColumn(from, to)
+    }
+    /** The place under a point of the header, or -1. */
+    function placeAt(x: real): int {
+        const at = x + table.contentX
+        let edge = 0
+        for (let place = 0; place < table.columns; ++place) {
+            edge += Math.max(0, table.explicitColumnWidth(place))
+            if (at < edge)
+                return place
+        }
+        return table.columns - 1
+    }
+    function edgeOf(place: int): real {
+        let edge = -table.contentX
+        for (let one = 0; one < place; ++one)
+            edge += Math.max(0, table.explicitColumnWidth(one))
+        return edge
+    }
+
+    Component.onCompleted: {
+        for (let column = 0; column < usualWidths.length; ++column)
+            table.setColumnWidth(column, hidden[column] ? 0 : usualWidths[column])
+    }
+    function rowAt(y: real): int {
+        const row = Math.floor((y + table.contentY) / Look.row)
+        return row >= 0 && row < table.rows ? row : -1
+    }
+    function show(row: int) {
+        if (row >= 0)
+            table.positionViewAtRow(row, TableView.Contain)
+    }
+
+    Rectangle {
+        anchors.fill: parent
+        color: Look.list
+    }
+
+    HorizontalHeaderView {
+        id: header
+        objectName: "header"
+
+        anchors { left: parent.left; right: parent.right; top: parent.top }
+        height: root.headerHeight
+        syncView: table
+        clip: true
+        boundsBehavior: Flickable.StopAtBounds
+        acceptedButtons: Qt.NoButton
+        resizableColumns: false // done below, together with the moving
+
+        // Where a title is being dragged from and to.
+        property int from: -1
+        property int to: -1
+
+        delegate: Item {
+            id: title
+
+            required property string display
+            required property bool numeric
+            required property int column
+            readonly property bool ordered: root.torrents.orderColumn === column
+
+            implicitWidth: 60
+            implicitHeight: root.headerHeight
+            Accessible.role: Accessible.ColumnHeader
+            Accessible.name: display
+
+            Rectangle { anchors.fill: parent; color: header.from >= 0 && header.from === root.placeOf(title.column) ? Look.pressed : hover.hovered && header.from < 0 ? Look.hover : "transparent" }
+            Text {
+                anchors { fill: parent; leftMargin: 10; rightMargin: title.ordered ? 22 : 10 }
+                text: title.display
+                color: title.ordered ? Look.text : Look.dim
+                font { pixelSize: Look.textSize - 1; weight: title.ordered ? Font.DemiBold : Font.Normal }
+                horizontalAlignment: title.numeric ? Text.AlignRight : Text.AlignLeft
+                verticalAlignment: Text.AlignVCenter
+                elide: Text.ElideRight
+            }
+            Glyph {
+                visible: title.ordered
+                anchors { right: parent.right; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                size: 12
+                name: root.torrents.descending ? "go-down" : "go-up"
+            }
+            Rectangle {
+                anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                width: edge.active ? 2 : 1
+                height: 16
+                color: edge.active ? Look.accent : Look.line
+            }
+            HoverHandler { id: hover }
+            DragHandler {
+                target: null
+                xAxis.enabled: true
+                yAxis.enabled: false
+                dragThreshold: 8
+                enabled: !edge.active
+                onActiveChanged: {
+                    if (active) {
+                        header.from = root.placeOf(title.column)
+                        header.to = header.from
+                    } else {
+                        const [from, to] = [header.from, header.to]
+                        header.from = header.to = -1
+                        root.moveColumn(from, to)
+                    }
+                }
+                onCentroidChanged: {
+                    if (active)
+                        header.to = root.placeAt(title.mapToItem(root, centroid.position.x, 0).x)
+                }
+            }
+            TapHandler { onTapped: root.torrents.orderBy(title.column) }
+            TapHandler { acceptedButtons: Qt.RightButton; onTapped: columns.popup() }
+
+            // The right edge, for the width. A MouseArea keeps the press to itself, so the title does not order or move.
+            MouseArea {
+                id: edge
+                property bool active: false
+                property real from
+                property real start
+
+                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                width: 8
+                cursorShape: Qt.SplitHCursor
+                preventStealing: true
+                onPressed: mouse => {
+                    active = true
+                    from = mapToItem(root, mouse.x, 0).x
+                    start = title.width
+                }
+                onPositionChanged: mouse => table.setColumnWidth(root.placeOf(title.column), Math.max(40, start + mapToItem(root, mouse.x, 0).x - from))
+                onReleased: active = false
+                onCanceled: active = false
+                onDoubleClicked: table.setColumnWidth(root.placeOf(title.column), root.usualWidths[title.column])
+            }
+        }
+    }
+    Rectangle {
+        visible: header.to >= 0 && header.to !== header.from
+        x: Math.max(0, root.edgeOf(header.to > header.from ? header.to + 1 : header.to) - 1)
+        z: 1
+        width: 3
+        height: root.headerHeight
+        radius: 1.5
+        color: Look.accent
+    }
+    Rectangle {
+        anchors { left: parent.left; right: parent.right; top: header.bottom }
+        height: 1
+        color: Look.line
+    }
+
+    Item {
+        id: area
+
+        anchors { fill: parent; topMargin: root.headerHeight + 1 }
+        clip: true
+
+        // The grounds of rows reach over the whole width, so they lie under the table and not in its cells.
+        // There are only as many as fit on the screen; they change their row while the list is scrolled.
+        Repeater {
+            model: Math.ceil(area.height / Look.row) + 1
+
+            Rectangle {
+                required property int index
+                readonly property int row: Math.floor(table.contentY / Look.row) + index
+                readonly property bool chosen: root.selection.revision >= 0 && root.selection.contains(row)
+
+                visible: row >= 0 && row < table.rows
+                x: 4
+                y: row * Look.row - table.contentY + (Look.fullSelection ? 0 : 1)
+                width: area.width - 8
+                height: Look.row - (Look.fullSelection ? 0 : 2)
+                radius: Look.radius
+                color: chosen ? (Look.fullSelection && !root.activeFocus ? Look.marked : Look.selected)
+                    : row === pointer.row ? Look.hover : row % 2 ? Look.stripe : "transparent"
+
+                Rectangle {
+                    visible: parent.chosen && !Look.fullSelection
+                    width: 3
+                    height: 14
+                    radius: 1.5
+                    anchors.verticalCenter: parent.verticalCenter
+                    color: Look.accent
+                }
+            }
+        }
+
+        TableView {
+            id: table
+            objectName: "table"
+
+            anchors.fill: parent
+            model: root.torrents
+            selectionModel: root.selection
+            selectionBehavior: TableView.SelectionDisabled // the clicks are handled below
+            keyNavigationEnabled: false
+            pointerNavigationEnabled: false
+            acceptedButtons: Qt.NoButton
+            boundsBehavior: Flickable.StopAtBounds
+            resizableColumns: false
+            reuseItems: true
+            rowHeightProvider: () => Look.row
+            ScrollBar.vertical: Bar { objectName: "bar" }
+            ScrollBar.horizontal: Bar {}
+
+            delegate: DelegateChooser {
+                DelegateChoice {
+                    column: 0
+                    Item {
+                        id: nameCell
+                        required property string display
+                        required property int torrentState
+                        required property bool selected
+                        readonly property bool filled: selected && Look.fullSelection && root.activeFocus
+
+                        Glyph {
+                            id: sign
+                            x: 12
+                            anchors.verticalCenter: parent.verticalCenter
+                            name: Look.stateIcons[nameCell.torrentState]
+                            color: nameCell.filled ? Look.selectedInk : Look.states[nameCell.torrentState]
+                        }
+                        Text {
+                            anchors { left: sign.right; leftMargin: 8; right: parent.right; rightMargin: 8 }
+                            height: parent.height
+                            text: nameCell.display
+                            color: nameCell.filled ? Look.selectedInk : Look.text
+                            font.pixelSize: Look.textSize
+                            textFormat: Text.PlainText
+                            verticalAlignment: Text.AlignVCenter
+                            elide: Text.ElideMiddle
+                        }
+                    }
+                }
+                DelegateChoice {
+                    column: 2
+                    Item {
+                        id: progressCell
+                        required property string display
+                        required property real progress
+                        required property int torrentState
+                        required property bool selected
+                        readonly property bool filled: selected && Look.fullSelection && root.activeFocus
+
+                        Rectangle {
+                            id: track
+                            anchors { left: parent.left; leftMargin: 10; right: percent.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
+                            height: 4
+                            radius: 2
+                            color: progressCell.filled ? Look.tint(Look.selectedInk, 0.3) : Look.tint(Look.text, 0.14)
+
+                            Rectangle {
+                                width: Math.max(parent.width * progressCell.progress, progressCell.progress > 0 ? 4 : 0)
+                                height: 4
+                                radius: 2
+                                color: progressCell.filled ? Look.selectedInk
+                                    : progressCell.torrentState === 7 ? Look.states[7]
+                                    : progressCell.torrentState === 3 ? Look.dim : Look.accent
+                            }
+                        }
+                        Text {
+                            id: percent
+                            anchors { right: parent.right; rightMargin: 8 }
+                            width: 44
+                            height: parent.height
+                            text: progressCell.display
+                            color: progressCell.filled ? Look.selectedInk : Look.dim
+                            font.pixelSize: Look.textSize - 1
+                            horizontalAlignment: Text.AlignRight
+                            verticalAlignment: Text.AlignVCenter
+                        }
+                    }
+                }
+                DelegateChoice {
+                    Text {
+                        required property string display
+                        required property bool numeric
+                        required property bool selected
+                        required property int column
+                        required property int torrentState
+
+                        leftPadding: 10
+                        rightPadding: 10
+                        text: display
+                        textFormat: Text.PlainText
+                        color: selected && Look.fullSelection && root.activeFocus ? Look.selectedInk
+                            : column === 3 ? Look.states[torrentState] : Look.text
+                        font.pixelSize: Look.textSize
+                        horizontalAlignment: numeric ? Text.AlignRight : Text.AlignLeft
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+        }
+
+        // One area for all rows is lighter than handlers in every cell.
+        MouseArea {
+            id: pointer
+            objectName: "pointer"
+
+            property int row: -1
+
+            anchors { fill: parent; rightMargin: 12; bottomMargin: 12 }
+            hoverEnabled: true
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onPositionChanged: mouse => {
+                row = root.rowAt(mouse.y)
+                if (pressedButtons & Qt.LeftButton && row >= 0 && row !== root.selection.currentRow) {
+                    root.selection.click(row, false, true)
+                    root.show(row)
+                }
+            }
+            onExited: row = -1
+            onPressed: mouse => {
+                root.forceActiveFocus()
+                const row = root.rowAt(mouse.y)
+                if (mouse.button === Qt.RightButton)
+                    root.selection.press(row)
+                else
+                    root.selection.click(row, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier)
+            }
+            onClicked: mouse => {
+                if (mouse.button === Qt.RightButton && root.selection.count > 0)
+                    root.menuWanted()
+            }
+        }
+        Connections {
+            target: table
+            function onContentYChanged() { pointer.row = pointer.containsMouse ? root.rowAt(pointer.mouseY) : -1 }
+        }
+
+        Text {
+            anchors.centerIn: parent
+            visible: table.rows === 0
+            text: root.torrents.search ? qsTr("Nothing found") : qsTr("No torrents here")
+            color: Look.dim
+            font.pixelSize: Look.textSize + 2
+        }
+    }
+
+    Keys.onPressed: event => {
+        const page = Math.max(1, Math.floor(area.height / Look.row) - 1)
+        const steps = { [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page, [Qt.Key_Home]: -table.rows, [Qt.Key_End]: table.rows }
+        if (event.key in steps) {
+            selection.move(steps[event.key], event.modifiers & Qt.ShiftModifier)
+            show(selection.currentRow)
+        } else if (event.matches(StandardKey.SelectAll)) {
+            selection.all()
+        } else {
+            return
+        }
+        event.accepted = true
+    }
+
+    LookMenu {
+        id: columns
+
+        Repeater {
+            model: root.usualWidths.length - 1
+
+            LookMenuItem {
+                required property int index
+                text: root.torrents.headerData(index + 1, Qt.Horizontal)
+                checkable: true
+                checked: !root.hidden[index + 1]
+                onTriggered: root.setHidden(index + 1, !checked)
+            }
+        }
+    }
+}

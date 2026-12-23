@@ -1,0 +1,91 @@
+#pragma once
+
+#include <QAbstractTableModel>
+#include <QCollator>
+
+#include "torrent.h"
+
+/**
+ * The torrents that pass the chosen filter and the search, in the chosen order.
+ *
+ * It takes whole snapshots of the engine. Whatever changes, views hear of it in four steps at most,
+ * while QSortFilterProxyModel tells about every scattered row and gets slow with thousands of them.
+ */
+class TorrentModel : public QAbstractTableModel
+{
+    Q_OBJECT
+    QML_ELEMENT
+    QML_UNCREATABLE("Comes with the engine")
+    Q_PROPERTY(int filter READ filter WRITE setFilter NOTIFY filterChanged)
+    Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
+    Q_PROPERTY(int orderColumn READ orderColumn NOTIFY orderChanged)
+    Q_PROPERTY(bool descending READ descending NOTIFY orderChanged)
+    Q_PROPERTY(int shown READ shown NOTIFY shownChanged)
+
+public:
+    enum Column { Name, Size, Progress, Status, Seeds, Peers, Down, Up, Eta, Ratio, Category, Added, ColumnCount };
+    enum Role { StateRole = Qt::UserRole + 1, ProgressRole, NumericRole };
+    enum Filter { All, Downloading, Seeding, Completed, Running, Stopped, Active, Checking, Errored, FilterCount };
+    Q_ENUM(Filter)
+
+    explicit TorrentModel(QObject *parent = nullptr);
+
+    int rowCount(const QModelIndex &parent = {}) const override;
+    int columnCount(const QModelIndex &parent = {}) const override;
+    QVariant data(const QModelIndex &index, int role) const override;
+    QVariant headerData(int section, Qt::Orientation orientation, int role) const override;
+    QHash<int, QByteArray> roleNames() const override;
+
+    void update(const QList<Torrent> &torrents);
+    const Torrent &at(int row) const { return m_torrents.at(m_rows.at(row).at); }
+
+    int filter() const { return m_filter; }
+    void setFilter(int filter);
+    QString search() const { return m_words.join(u' '); }
+    void setSearch(const QString &search);
+    int orderColumn() const { return m_column; }
+    bool descending() const { return m_descending; }
+    int shown() const { return int(m_rows.size()); }
+
+    /** Orders by a column; the second time the other way round. */
+    Q_INVOKABLE void orderBy(int column);
+
+    static bool passes(const Torrent &torrent, int filter);
+    static bool isNumeric(int column);
+    static QString bytes(qint64 count);
+    static QString speed(qint64 perSecond);
+    static QString stateName(Torrent::State state);
+    static qint64 secondsLeft(const Torrent &torrent);
+    static QString duration(qint64 seconds);
+
+signals:
+    void filterChanged();
+    void searchChanged();
+    void orderChanged();
+    void shownChanged();
+
+private:
+    struct Row
+    {
+        int id = 0;
+        qsizetype at = 0; // the place in m_torrents
+        bool operator==(const Row &) const = default;
+    };
+
+    QString text(const Torrent &torrent, int column) const;
+    bool accepts(const Torrent &torrent) const;
+    bool before(const Row &left, const Row &right) const;
+    /** Brings the rows into line with torrents, filter, search and order. */
+    void arrange();
+    /** Shows the same rows in another order. */
+    void reorder(const QList<Row> &rows);
+
+    QList<Torrent> m_torrents;
+    qsizetype m_present = 0; // how many of them the engine still has
+    QList<Row> m_rows;
+    int m_filter = All;
+    QStringList m_words;
+    int m_column = Added;
+    bool m_descending = true;
+    QCollator m_collator;
+};
