@@ -13,7 +13,7 @@ The aim: everything qBittorrent 5.3.1 can do, in a window of our own. The engine
 | 6 | Search with the Python plugins of qBittorrent | done |
 | 7 | Log, statistics, lock with a password, switching off when done, file associations, web interface | done |
 | 8 | Languages, taking over torrents of an installed qBittorrent, accessibility, installers | done, but for an installer on Windows |
-| 9 | macOS, last, on the machines of GitHub | written, never built: needs a repository on GitHub |
+| 9 | macOS, last, on the machines of GitHub | done: built, tested and packed on macOS 15 at GitHub; not on Intel |
 
 Not taken over on purpose: `.qbtheme` files, which describe the old window, and the donation page and update check of qBittorrent.
 ## What is there and what is missing
@@ -39,7 +39,7 @@ Missing:
 - `--relative-fastresume`, `--webui-port` and `--torrenting-port`; the ports are in the settings
 - Taking over the settings of the old window itself and of its web interface
 
-Tried only by programs, never by a person: sleeping and switching off, letters, notifications, the tray on Linux, file associations on a real system. macOS has not been tried at all.
+Tried only by programs, never by a person: sleeping and switching off, letters, notifications, the tray on Linux, file associations on a real system. On macOS nobody has used the program yet: only the tests and pictures from GitHub.
 
 ## To remember
 

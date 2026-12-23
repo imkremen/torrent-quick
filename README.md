@@ -48,7 +48,7 @@ The last line makes `dist/torrent-quick`, a folder that runs on its own.
 
 ### Packages for Linux and macOS
 
-`tools/package-linux.sh` makes a `.deb` for the release it was built on, `tools/package-macos.sh` a `.dmg` that is signed for this computer only. The one for macOS has not been tried yet.
+`tools/package-linux.sh` makes a `.deb` for the release it was built on, `tools/package-macos.sh` a `.dmg` that is signed for this computer only. It needs a Mac with an Apple processor and the release of macOS it was built on, or a later one.
 
 ### Languages
 
@@ -73,7 +73,7 @@ puts new texts into a file for translators; Qt Linguist opens it. Another langua
 ## Not done or not known
 
 - What is still missing next to qBittorrent is listed in [PLAN.md](PLAN.md).
-- Not yet built or looked at on macOS. The Windows program is not signed and has no installer.
+- On macOS it is built and tested only on the machines of GitHub; nobody has used it on a Mac yet. The Windows program is not signed and has no installer.
 - Other clients see it as qBittorrent, since the engine says so.
 - When the program is killed or the system ends it by a signal, the last progress is not saved at once; torrents are then checked again.
 
