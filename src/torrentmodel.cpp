@@ -246,7 +246,7 @@ bool TorrentModel::isNumeric(const int column)
     }
 }
 
-QString TorrentModel::bytes(const qint64 count) { return QLocale().formattedDataSize(count, count < 1024 ? 0 : 1); }
+QString TorrentModel::bytes(const qint64 count) { return count < 1024 ? tr("%1 B").arg(count) : QLocale().formattedDataSize(count, 1); }
 QString TorrentModel::speed(const qint64 perSecond) { return perSecond > 0 ? tr("%1/s").arg(bytes(perSecond)) : QString(); }
 
 QString TorrentModel::stateName(const Torrent::State state)
