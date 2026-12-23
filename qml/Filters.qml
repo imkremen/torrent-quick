@@ -1,49 +1,54 @@
 import QtQuick
 import QtQuick.Controls.Basic
 
-/** The list at the side: which torrents to show, by state, category and tag, and how many there are of each kind. */
+/** The list at the side: which torrents to show, by state, category, tag and tracker, and how many there are of each kind. */
 ListView {
     id: filters
 
     required property Engine engine
     readonly property var names: [qsTr("All"), qsTr("Downloading"), qsTr("Seeding"), qsTr("Completed"), qsTr("Running"), qsTr("Stopped"), qsTr("Active"), qsTr("Checking"), qsTr("Errored")]
     readonly property var glyphs: ["filter-all", "downloading", "upload", "checked-completed", "torrent-start", "torrent-stop", "filter-active", "force-recheck", "error"]
-    // Below the states: a heading, the categories, a heading, the tags. "None" is shown only beside others.
-    readonly property int categories: engine.categories.length > 1 ? engine.categories.length : 0
-    readonly property int tags: engine.tags.length > 1 ? engine.tags.length : 0
-    readonly property int tagHeading: names.length + 1 + categories
+    /** Which trackers are listed: troubles only when there are some. Counts change every second, this hardly ever. */
+    readonly property string trackers: engine.trackers.length <= 4 ? "" : engine.trackers.map((one, at) => at < 1 || at > 3 || one.count > 0 || engine.torrents.tracker === one.filter ? at : -1).filter(at => at >= 0).join()
+    // Groups with nothing but "none" are not worth a line.
+    readonly property var lines: {
+        const group = (kind, count) => Array.from({ length: count > 1 ? count : 0 }, (one, at) => ({ kind: kind, at: at }))
+        const heading = kind => [{ kind: "heading", at: kind }]
+        return shownStates.split(",").map(at => ({ kind: "state", at: Number(at) })).concat(heading("category"), group("category", engine.categories.length), heading("tag"), group("tag", engine.tags.length)
+            , trackers ? heading("tracker").concat(trackers.split(",").map(at => ({ kind: "tracker", at: Number(at) }))) : [])
+    }
+
+    /** States without a torrent take no line, but for "All" and the chosen one. */
+    property bool hideEmpty: false
+    readonly property string shownStates: names.map((name, at) => !hideEmpty || at === 0 || engine.counts[at] > 0 || engine.torrents.filter === at ? at : -1).filter(at => at >= 0).join()
 
     signal wanted(what: string, name: string)
 
-    function isHeading(index: int): bool {
-        return index === names.length || index === tagHeading
+    /** The entry of the engine a line stands for; lists may be shorter for a moment. */
+    function groupOf(line: var): var {
+        return ({ category: engine.categories, tag: engine.tags, tracker: engine.trackers })[line?.kind]?.[line.at]
     }
-    /** Shows only what the line stands for; for a category or tag that is chosen already, everything again. */
+    /** Shows only what the line stands for; for a group that is chosen already, everything again. */
     function choose(index: int) {
         currentIndex = index
-        const torrents = engine.torrents
-        if (index < names.length) {
-            torrents.filter = index
-        } else if (index < tagHeading) {
-            const wanted = "=" + engine.categories[index - names.length - 1].name
-            torrents.category = torrents.category === wanted ? "" : wanted
-        } else {
-            const wanted = "=" + engine.tags[index - tagHeading - 1].name
-            torrents.tag = torrents.tag === wanted ? "" : wanted
-        }
+        const line = lines[index]
+        if (line.kind === "state")
+            engine.torrents.filter = line.at
+        else if (line.kind !== "heading")
+            engine.torrents[line.kind] = engine.torrents[line.kind] === groupOf(line).filter ? "" : groupOf(line).filter
     }
     function step(by: int) {
         let next = currentIndex + by
-        if (isHeading(next))
+        if (lines[next]?.kind === "heading")
             next += by
         if (next < 0 || next >= count)
             return
         currentIndex = next
-        if (next < names.length)
-            engine.torrents.filter = next
+        if (lines[next].kind === "state")
+            engine.torrents.filter = lines[next].at
     }
 
-    model: tagHeading + 1 + tags
+    model: lines.length
     interactive: contentHeight > height
     clip: interactive
     boundsBehavior: Flickable.StopAtBounds
@@ -62,30 +67,29 @@ ListView {
         id: item
 
         required property int index
-        readonly property bool heading: filters.isHeading(index)
-        readonly property bool category: index > filters.names.length && index < filters.tagHeading
-        readonly property bool tag: index > filters.tagHeading
-        // Counts change every second, so a line looks its own up instead of being made anew. Lists may be shorter for a moment.
-        readonly property var group: category ? filters.engine.categories[index - filters.names.length - 1] : tag ? filters.engine.tags[index - filters.tagHeading - 1] : undefined
+        readonly property var line: filters.lines[index]
+        readonly property string kind: line?.kind ?? ""
+        readonly property bool heading: kind === "heading"
+        readonly property var group: filters.groupOf(line)
         readonly property string name: group?.name ?? ""
-        readonly property int number: (category || tag ? group?.count : filters.engine.counts[index]) ?? 0
-        readonly property bool chosen: heading ? false : category ? filters.engine.torrents.category === "=" + name
-            : tag ? filters.engine.torrents.tag === "=" + name : filters.engine.torrents.filter === index
+        readonly property int number: (kind === "state" ? filters.engine.counts[line.at] : group?.count) ?? 0
+        readonly property bool chosen: kind === "state" ? filters.engine.torrents.filter === line.at : !!group && filters.engine.torrents[kind] === group.filter
+        readonly property var none: ({ category: [qsTr("No category")], tag: [qsTr("No tag")], tracker: [qsTr("No tracker"), qsTr("With an error"), qsTr("Not reached"), qsTr("With a warning")] })
 
         width: ListView.view.width - (filters.interactive ? 12 : 0) // beside the scroll bar
         height: Look.row + 2
         focusPolicy: Qt.NoFocus
-        text: heading ? (index === filters.names.length ? qsTr("Categories") : qsTr("Tags"))
-            : category ? name || qsTr("No category") : tag ? name || qsTr("No tag") : filters.names[index] ?? ""
+        text: heading ? ({ category: qsTr("Categories"), tag: qsTr("Tags"), tracker: qsTr("Trackers") })[line.at]
+            : kind === "state" ? filters.names[line.at] : name || (none[kind]?.[line.at] ?? "")
         Accessible.name: text
         Accessible.role: heading ? Accessible.Heading : Accessible.Button
         onClicked: if (!heading) filters.choose(index)
 
         TapHandler {
             acceptedButtons: Qt.RightButton
-            enabled: item.category || item.tag
+            enabled: item.kind === "category" || item.kind === "tag"
             onTapped: {
-                actions.category = item.category
+                actions.category = item.kind === "category"
                 actions.name = item.name
                 actions.popup()
             }
@@ -112,7 +116,7 @@ ListView {
                 x: 12
                 anchors.verticalCenter: parent.verticalCenter
                 visible: !item.heading
-                name: item.heading ? "" : item.category ? "directory" : item.tag ? "tag" : filters.glyphs[item.index] ?? ""
+                name: item.kind === "state" ? filters.glyphs[item.line.at] : ({ category: "directory", tag: "tag", tracker: item.line?.at > 0 && item.line.at < 4 ? "error" : "link" })[item.kind] ?? ""
                 color: Look.mac ? (Look.dark ? Qt.lighter(Look.accent, 1.6) : Look.accent) : Look.text
             }
             Text {
@@ -132,12 +136,12 @@ ListView {
             }
             ToolAction {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                visible: item.heading
+                visible: item.heading && item.line.at !== "tracker"
                 enabled: filters.engine.ready
                 scale: 0.85
                 glyph: "list-add"
-                text: item.index === filters.names.length ? qsTr("New category") : qsTr("New tag")
-                onClicked: filters.wanted(item.index === filters.names.length ? "category" : "tag", "")
+                text: item.line?.at === "category" ? qsTr("New category") : qsTr("New tag")
+                onClicked: filters.wanted(item.line?.at === "category" ? "category" : "tag", "")
             }
         }
     }
@@ -148,7 +152,8 @@ ListView {
         property bool category
         property string name
         LookMenuItem { text: actions.category ? qsTr("New category…") : qsTr("New tag…"); onTriggered: filters.wanted(actions.category ? "category" : "tag", "") }
-        LookMenuItem { visible: actions.category; enabled: actions.name; text: qsTr("Change the folder…"); onTriggered: filters.wanted("editCategory", actions.name) }
-        LookMenuItem { enabled: actions.name; text: qsTr("Remove"); onTriggered: actions.category ? filters.engine.removeCategory(actions.name) : filters.engine.removeTag(actions.name) }
+        LookMenuItem { visible: actions.category; enabled: actions.name; text: qsTr("New one inside…"); onTriggered: filters.wanted("subcategory", actions.name) }
+        LookMenuItem { visible: actions.category; enabled: actions.name; text: qsTr("Folder and limits…"); onTriggered: filters.wanted("editCategory", actions.name) }
+        LookMenuItem { enabled: actions.name; text: qsTr("Remove"); onTriggered: filters.wanted(actions.category ? "removeCategory" : "removeTag", actions.name) }
     }
 }

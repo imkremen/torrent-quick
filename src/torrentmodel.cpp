@@ -10,6 +10,98 @@
 #include <QHash>
 #include <QLocale>
 
+namespace
+{
+    enum class Kind { Text, Number, Date };
+
+    Kind kindOf(const int column)
+    {
+        using M = TorrentModel;
+        switch (column)
+        {
+        case M::Name: case M::Category: case M::Tags: case M::Tracker: case M::Folder: case M::UnfinishedFolder: case M::HashV1: case M::HashV2:
+            return Kind::Text;
+        case M::Added: case M::Created: case M::Finished: case M::SeenComplete:
+            return Kind::Date;
+        default:
+            return Kind::Number;
+        }
+    }
+
+    QString wordsOf(const Torrent &torrent, const int column)
+    {
+        using M = TorrentModel;
+        switch (column)
+        {
+        case M::Name: return torrent.name;
+        case M::Category: return torrent.category;
+        case M::Tags: return torrent.tags.join(QStringLiteral(", "));
+        case M::Tracker: return torrent.tracker;
+        case M::Folder: return torrent.folder;
+        case M::UnfinishedFolder: return torrent.unfinishedFolder;
+        case M::HashV1: return torrent.hashV1;
+        case M::HashV2: return torrent.hashV2;
+        }
+        return {};
+    }
+
+    /** What the column is ordered by. */
+    double numberOf(const Torrent &torrent, const int column)
+    {
+        using M = TorrentModel;
+        const auto withoutLast = [](const double value) { return value > 0 ? value : std::numeric_limits<double>::max(); };
+        switch (column)
+        {
+        case M::Size: return double(torrent.size);
+        case M::Progress: return torrent.progress;
+        case M::Status: return int(torrent.state);
+        case M::Seeds: return torrent.seeds;
+        case M::Peers: return torrent.peers;
+        case M::Down: return double(torrent.down);
+        case M::Up: return double(torrent.up);
+        case M::Eta: return double(M::secondsLeft(torrent));
+        case M::Ratio: return torrent.ratio;
+        case M::Added: return double(torrent.added);
+        case M::Queue: return withoutLast(torrent.queue);
+        case M::Popularity: return torrent.popularity;
+        case M::Created: return double(torrent.created);
+        case M::Finished: return double(torrent.finished);
+        case M::DownLimit: return withoutLast(double(torrent.downLimit));
+        case M::UpLimit: return withoutLast(double(torrent.upLimit));
+        case M::Downloaded: return double(torrent.downloaded);
+        case M::Uploaded: return double(torrent.uploaded);
+        case M::SessionDown: return double(torrent.sessionDown);
+        case M::SessionUp: return double(torrent.sessionUp);
+        case M::Remaining: return double(torrent.remaining);
+        case M::TimeActive: return double(torrent.timeActive);
+        case M::Have: return double(torrent.have);
+        case M::RatioLimit: return withoutLast(torrent.ratioLimit);
+        case M::SeenComplete: return double(torrent.seenComplete);
+        case M::LastActivity: return torrent.sinceActivity >= 0 ? double(torrent.sinceActivity) : std::numeric_limits<double>::max();
+        case M::TotalSize: return double(torrent.totalSize);
+        case M::Availability: return torrent.availability;
+        case M::Reannounce: return double(torrent.reannounce);
+        case M::Private: return torrent.isPrivate;
+        }
+        return 0;
+    }
+
+    bool differs(const Torrent &before, const Torrent &now, const int column)
+    {
+        using M = TorrentModel;
+        switch (column)
+        {
+        // The state gives the icon beside the name its shape and colours the progress.
+        case M::Name: return before.name != now.name || before.state != now.state;
+        case M::Progress: return before.progress != now.progress || before.state != now.state;
+        case M::Seeds: return before.seeds != now.seeds || before.seedsAll != now.seedsAll;
+        case M::Peers: return before.peers != now.peers || before.peersAll != now.peersAll;
+        case M::Tags: return before.tags != now.tags;
+        default: return kindOf(column) == Kind::Text ? wordsOf(before, column) != wordsOf(now, column) : numberOf(before, column) != numberOf(now, column);
+        }
+    }
+}
+
 TorrentModel::TorrentModel(QObject *parent)
     : QAbstractTableModel(parent)
     , m_order(ColumnCount)
@@ -41,6 +133,8 @@ QVariant TorrentModel::data(const QModelIndex &index, const int role) const
     switch (role)
     {
     case Qt::DisplayRole:
+        if (m_hideZero && kindOf(column) != Kind::Text && column != Progress && numberOf(torrent, column) == 0 && (m_hideZero == 1 || torrent.state == Torrent::State::Stopped))
+            return QString();
         return text(torrent, column);
     case StateRole:
         return int(torrent.state);
@@ -68,7 +162,12 @@ QVariant TorrentModel::headerData(const int section, const Qt::Orientation orien
 QString TorrentModel::title(const int column)
 {
     const QString names[] = {tr("Name"), tr("Size"), tr("Progress"), tr("Status"), tr("Seeds"), tr("Peers")
-        , tr("Download"), tr("Upload"), tr("Time left"), tr("Ratio"), tr("Category"), tr("Added")};
+        , tr("Download"), tr("Upload"), tr("Time left"), tr("Ratio"), tr("Category"), tr("Added")
+        , tr("Queue"), tr("Popularity"), tr("Tags"), tr("Made"), tr("Finished"), tr("Tracker"), tr("Download limit"), tr("Upload limit")
+        , tr("Downloaded"), tr("Uploaded"), tr("Downloaded now"), tr("Uploaded now"), tr("Remaining"), tr("Time active"), tr("Folder")
+        , tr("Folder until finished"), tr("Have"), tr("Ratio limit"), tr("Last seen complete"), tr("Last activity"), tr("Whole size")
+        , tr("Availability"), tr("Hash v1"), tr("Hash v2"), tr("Next announce"), tr("Private")};
+    static_assert(std::size(names) == ColumnCount);
     return column >= 0 && column < ColumnCount ? names[column] : QString();
 }
 
@@ -135,36 +234,21 @@ void TorrentModel::update(const QList<Torrent> &torrents)
         return;
     }
     for (const Change &change : std::as_const(all))
-    {
-        Columns places;
-        for (int column = change.columns.first; column <= change.columns.last; ++column)
-        {
-            const int place = int(m_order.indexOf(column));
-            places = {std::min(places.first, place), std::max(places.last, place)};
-        }
-        emit dataChanged(index(change.first, places.first), index(change.last, places.last));
-    }
+        emit dataChanged(index(change.first, change.columns.first), index(change.last, change.columns.last));
 }
 
-TorrentModel::Columns TorrentModel::changed(const Torrent &before, const Torrent &now)
+TorrentModel::Columns TorrentModel::changed(const Torrent &before, const Torrent &now) const
 {
-    Columns columns;
-    const auto note = [&](const bool different, const int first, const int last)
+    Columns places;
+    if (before == now)
+        return places;
+    for (int place = 0; place < ColumnCount; ++place)
     {
-        if (different)
-            columns = {std::min(columns.first, first), std::max(columns.last, last)};
-    };
-    // The state gives the icon beside the name its shape and colours the progress.
-    note(before.name != now.name || before.state != now.state, Name, Eta);
-    note(before.size != now.size || before.progress != now.progress, Size, Eta);
-    note(before.seeds != now.seeds, Seeds, Seeds);
-    note(before.peers != now.peers, Peers, Peers);
-    note(before.down != now.down, Down, Eta);
-    note(before.up != now.up, Up, Up);
-    note(before.ratio != now.ratio, Ratio, Ratio);
-    note(before.category != now.category, Category, Category);
-    note(before.added != now.added, Added, Added);
-    return columns;
+        const int column = m_order.at(place);
+        if (!m_hidden.contains(column) && differs(before, now, column))
+            places = {std::min(places.first, place), place};
+    }
+    return places;
 }
 
 void TorrentModel::setFilter(const int filter)
@@ -194,6 +278,23 @@ void TorrentModel::setTag(const QString &tag)
     emit filterChanged();
 }
 
+void TorrentModel::setTracker(const QString &tracker)
+{
+    if (tracker == m_tracker)
+        return;
+    m_tracker = tracker;
+    arrange();
+    emit filterChanged();
+}
+
+void TorrentModel::setHiddenColumns(const QList<int> &hidden)
+{
+    if (hidden == m_hidden)
+        return;
+    m_hidden = hidden;
+    emit hiddenColumnsChanged();
+}
+
 void TorrentModel::setSearch(const QString &search)
 {
     const QStringList words = search.split(u' ', Qt::SkipEmptyParts);
@@ -207,7 +308,7 @@ void TorrentModel::setSearch(const QString &search)
 void TorrentModel::orderBy(const int column)
 {
     // Numbers are mostly looked at from the greatest down, names from A on.
-    const bool first = isNumeric(column) || column == Added;
+    const bool first = kindOf(column) != Kind::Text && column != Status && column != Queue;
     m_descending = column == m_column && m_descending == first ? !first : first;
     m_column = column;
     arrange();
@@ -325,6 +426,8 @@ bool TorrentModel::accepts(const Torrent &torrent) const
     return passes(torrent, m_filter)
         && (m_category.isEmpty() || torrent.category == QStringView(m_category).sliced(1))
         && (m_tag.isEmpty() || (m_tag.size() == 1 ? torrent.tags.isEmpty() : torrent.tags.contains(QStringView(m_tag).sliced(1))))
+        && (m_tracker.isEmpty() || (m_tracker.startsWith(u'!') ? (torrent.trackerTrouble & QStringView(m_tracker).sliced(1).toInt()) != 0
+            : m_tracker.size() == 1 ? torrent.trackers.isEmpty() : torrent.trackers.contains(QStringView(m_tracker).sliced(1))))
         && std::ranges::all_of(m_words, [&](const QString &word) { return torrent.name.contains(word, Qt::CaseInsensitive); });
 }
 
@@ -332,24 +435,8 @@ bool TorrentModel::before(const Row &left, const Row &right) const
 {
     const Torrent &a = m_torrents.at(left.at);
     const Torrent &b = m_torrents.at(right.at);
-    const auto order = [&]() -> std::partial_ordering
-    {
-        switch (m_column)
-        {
-        case Name: return m_collator.compare(a.name, b.name) <=> 0;
-        case Size: return a.size <=> b.size;
-        case Progress: return a.progress <=> b.progress;
-        case Status: return int(a.state) <=> int(b.state);
-        case Seeds: return a.seeds <=> b.seeds;
-        case Peers: return a.peers <=> b.peers;
-        case Down: return a.down <=> b.down;
-        case Up: return a.up <=> b.up;
-        case Eta: return secondsLeft(a) <=> secondsLeft(b);
-        case Ratio: return a.ratio <=> b.ratio;
-        case Category: return m_collator.compare(a.category, b.category) <=> 0;
-        default: return a.added <=> b.added;
-        }
-    }();
+    const std::partial_ordering order = kindOf(m_column) == Kind::Text
+        ? std::partial_ordering(m_collator.compare(wordsOf(a, m_column), wordsOf(b, m_column)) <=> 0) : numberOf(a, m_column) <=> numberOf(b, m_column);
     // Equal rows need an order of their own, or they would jump at every update.
     if (order == 0)
         return a.id < b.id;
@@ -358,13 +445,7 @@ bool TorrentModel::before(const Row &left, const Row &right) const
 
 bool TorrentModel::isNumeric(const int column)
 {
-    switch (column)
-    {
-    case Name: case Progress: case Status: case Category: case Added:
-        return false;
-    default:
-        return true;
-    }
+    return kindOf(column) == Kind::Number && column != Progress && column != Status && column != Private;
 }
 
 QString TorrentModel::bytes(const qint64 count) { return count < 1024 ? tr("%1 B").arg(count) : QLocale().formattedDataSize(count, 1); }
@@ -405,7 +486,7 @@ QString TorrentModel::duration(const qint64 seconds)
 {
     if (seconds <= 0)
         return {};
-    if (seconds > 100 * 86400)
+    if (seconds == std::numeric_limits<qint64>::max())
         return QStringLiteral("∞");
     if (seconds >= 86400)
         return tr("%1 d %2 h").arg(seconds / 86400).arg(seconds % 86400 / 3600);
@@ -414,22 +495,51 @@ QString TorrentModel::duration(const qint64 seconds)
     return seconds >= 60 ? tr("%1 min").arg(seconds / 60) : tr("%1 s").arg(seconds);
 }
 
+QString TorrentModel::date(const qint64 seconds) { return seconds > 0 ? QLocale().toString(QDateTime::fromSecsSinceEpoch(seconds), QLocale::ShortFormat) : QString(); }
+
+QString TorrentModel::ratio(const double value)
+{
+    // The engine says 9999 when nothing was downloaded that could be shared back.
+    return value < 0 || value >= 9999 ? QStringLiteral("∞") : QLocale().toString(value, 'f', 2);
+}
+
 QString TorrentModel::text(const Torrent &torrent, const int column) const
 {
+    const auto known = [](const int here, const int all) { return all < 0 ? QString::number(here) : QStringLiteral("%1 (%2)").arg(here).arg(all); };
+    const auto limit = [](const qint64 value) { return value > 0 ? speed(value) : QStringLiteral("∞"); };
+    const auto size = [](const qint64 value) { return value > 0 ? bytes(value) : QString(); }; // not known before the details have come
     switch (column)
     {
-    case Name: return torrent.name;
-    case Size: return torrent.size > 0 ? bytes(torrent.size) : QString(); // not known before the details have come
+    case Size: return size(torrent.size);
     case Progress: return percent(torrent.progress);
     case Status: return stateName(torrent.state);
-    case Seeds: return QString::number(torrent.seeds);
-    case Peers: return QString::number(torrent.peers);
+    case Seeds: return known(torrent.seeds, torrent.seedsAll);
+    case Peers: return known(torrent.peers, torrent.peersAll);
     case Down: return speed(torrent.down);
     case Up: return speed(torrent.up);
-    case Eta: return duration(secondsLeft(torrent));
-    case Ratio: return QLocale().toString(torrent.ratio, 'f', 2);
-    case Category: return torrent.category;
-    case Added: return QLocale().toString(QDateTime::fromSecsSinceEpoch(torrent.added), QLocale::ShortFormat);
+    case Eta: return secondsLeft(torrent) > 100 * 86400 ? QStringLiteral("∞") : duration(secondsLeft(torrent));
+    case Ratio: return ratio(torrent.ratio);
+    case Added: return date(torrent.added);
+    case Queue: return torrent.queue > 0 ? QString::number(torrent.queue) : QString();
+    case Popularity: return QLocale().toString(torrent.popularity, 'f', 2);
+    case Created: return date(torrent.created);
+    case Finished: return date(torrent.finished);
+    case DownLimit: return limit(torrent.downLimit);
+    case UpLimit: return limit(torrent.upLimit);
+    case Downloaded: return bytes(torrent.downloaded);
+    case Uploaded: return bytes(torrent.uploaded);
+    case SessionDown: return bytes(torrent.sessionDown);
+    case SessionUp: return bytes(torrent.sessionUp);
+    case Remaining: return size(torrent.remaining);
+    case TimeActive: return duration(torrent.timeActive);
+    case Have: return bytes(torrent.have);
+    case RatioLimit: return ratio(torrent.ratioLimit);
+    case SeenComplete: return date(torrent.seenComplete);
+    case LastActivity: return torrent.sinceActivity < 0 ? tr("Never") : torrent.sinceActivity < 60 ? tr("Now") : tr("%1 ago").arg(duration(torrent.sinceActivity));
+    case TotalSize: return size(torrent.totalSize);
+    case Availability: return torrent.availability < 0 ? QString() : QLocale().toString(torrent.availability, 'f', 3);
+    case Reannounce: return duration(torrent.reannounce);
+    case Private: return torrent.isPrivate ? tr("Yes") : tr("No");
+    default: return wordsOf(torrent, column);
     }
-    return {};
 }

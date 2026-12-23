@@ -10,7 +10,7 @@ LookMenu {
     /** As they are when the menu opens. */
     property var now: ({ tags: {} })
 
-    /** Something that needs a question first: remove, rename, move, export, category, tag. */
+    /** Something that needs a question first: remove, recheck, rename, move, limits, export, category, tag. */
     signal asked(what: string)
 
     onAboutToShow: now = engine.optionsOfSelected()
@@ -30,6 +30,7 @@ LookMenu {
     LookMenuItem { text: qsTr("Open the folder"); onTriggered: root.engine.openFolder() }
     LookMenuItem { text: qsTr("Move the files…"); onTriggered: root.asked("move") }
     LookMenuItem { text: qsTr("Rename…"); enabled: root.one; onTriggered: root.asked("rename") }
+    LookMenuItem { text: qsTr("Options and limits…"); onTriggered: root.asked("limits") }
     LookSeparator {}
     LookMenu {
         id: categories
@@ -78,7 +79,7 @@ LookMenu {
         LookMenuItem { text: qsTr("Last in the queue"); ticks: true; enabled: root.now?.queueing ?? false; onTriggered: root.engine.act(Engine.QueueBottom) }
     }
     LookSeparator {}
-    LookMenuItem { text: qsTr("Check the files again"); enabled: root.now?.metadata ?? false; onTriggered: root.engine.act(Engine.Recheck) }
+    LookMenuItem { text: qsTr("Check the files again"); enabled: root.now?.metadata ?? false; onTriggered: root.asked("recheck") }
     LookMenuItem { text: qsTr("Ask the trackers again"); onTriggered: root.engine.act(Engine.Reannounce) }
     LookSeparator {}
     LookMenu {

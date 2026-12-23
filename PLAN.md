@@ -6,12 +6,12 @@ The aim: everything qBittorrent 5.3.1 can do, in a window of our own. The engine
 |---|---|---|
 | 0 | List, order, search, status filters, add, remove, files, basic settings, Windows folder | done |
 | 1 | Whole menu of a torrent, categories, tags, tray, notifications, layout kept, a second start hands over | done |
-| 2 | Trackers, peers, web seeds, speed graph, piece map, all 37 columns, tracker filters | |
-| 3 | Full window for adding, watched folders, limits of one torrent, making torrents | |
-| 4 | All settings (about 170 fields and 90 advanced rows) with a search | |
-| 5 | RSS: feeds, articles, rules for downloading | |
-| 6 | Search with the Python plugins of qBittorrent | |
-| 7 | Log, statistics, lock with a password, switching off when done, file associations, web interface | |
+| 2 | Trackers, peers, web seeds, speed graph, piece map, all 37 columns, tracker filters | done |
+| 3 | Full window for adding, watched folders, limits of one torrent, making torrents | done |
+| 4 | All settings (about 170 fields and 90 advanced rows) with a search | done |
+| 5 | RSS: feeds, articles, rules for downloading | done |
+| 6 | Search with the Python plugins of qBittorrent | done |
+| 7 | Log, statistics, lock with a password, switching off when done, file associations, web interface | done |
 | 8 | Languages, taking over torrents of an installed qBittorrent, accessibility, installers | |
 | 9 | macOS, last, on the machines of GitHub | |
 

@@ -9,18 +9,25 @@ FocusScope {
     required property Engine engine
     readonly property RowSelection selection: engine.selection
     readonly property TorrentModel torrents: engine.torrents
-    readonly property var usualWidths: [300, 86, 130, 110, 64, 64, 100, 100, 92, 64, 96, 130]
-    property var hidden: ({ 9: true }) // by column
+    readonly property var usualWidths: [300, 86, 130, 110, 64, 64, 100, 100, 92, 64, 96, 130
+        , 64, 86, 120, 130, 130, 240, 110, 110, 100, 100, 120, 110, 100, 110, 220, 220, 100, 84, 140, 110, 100, 90, 280, 280, 110, 70]
+    readonly property var usuallyHidden: usualWidths.map((width, column) => column === 9 || column >= 12)
+    property var hidden: usuallyHidden.slice() // by column
     property var widths: usualWidths.slice() // by column, also of hidden ones
     readonly property int headerHeight: Look.row + 2
 
+    property bool stripes: true
+    property bool colourful: true
+
     signal menuWanted
+    signal doubleClicked
 
     // The view counts columns as they stand on the screen: that is a "place". What stands there, the model knows.
     function placeOf(column: int): int {
         return torrents.columnOrder.indexOf(column)
     }
     function applyWidths() {
+        torrents.hiddenColumns = hidden.reduce((all, one, column) => one ? all.concat([column]) : all, [])
         torrents.columnOrder.forEach((column, place) => table.setColumnWidth(place, hidden[column] ? 0 : widths[column]))
     }
     function setWidth(column: int, width: real) {
@@ -28,8 +35,13 @@ FocusScope {
         table.setColumnWidth(placeOf(column), widths[column])
     }
     function setHidden(column: int, value: bool) {
-        hidden = Object.assign({}, hidden, { [column]: value })
+        const next = hidden.slice()
+        next[column] = value
+        hidden = next
         applyWidths()
+        table.forceLayout()
+        if (!value)
+            torrents.readAgain(table.topRow, table.bottomRow) // nobody told of changes in it
     }
     function moveColumn(from: int, to: int) {
         if (from < 0 || to < 0 || from === to)
@@ -65,18 +77,20 @@ FocusScope {
     /** What to keep until the next start. */
     function layout(): var {
         return {
-            widths: widths, hidden: usualWidths.map((width, column) => !!hidden[column]),
+            widths: widths, hidden: hidden,
             order: Array.from(torrents.columnOrder), by: torrents.orderColumn, descending: torrents.descending
         }
     }
     function setLayout(kept: var) {
         const count = usualWidths.length
-        // Another version may have had other columns.
-        if (kept?.widths?.length !== count || kept.hidden?.length !== count)
+        const known = kept?.widths?.length
+        // Another version may have had fewer columns: the others are added as they usually are.
+        if (!(known > 0 && known <= count) || kept.hidden?.length !== known)
             return
-        widths = Array.from(kept.widths, width => Math.max(40, width))
-        hidden = Object.assign({}, Array.from(kept.hidden))
-        torrents.columnOrder = Array.from(kept.order ?? [])
+        widths = usualWidths.map((width, column) => column < known ? Math.max(40, kept.widths[column]) : width)
+        hidden = usuallyHidden.map((value, column) => column < known ? !!kept.hidden[column] : value)
+        const order = Array.from(kept.order ?? [])
+        torrents.columnOrder = order.concat(usualWidths.map((width, column) => column).slice(order.length))
         applyWidths()
         if (kept.by >= 0 && kept.by < count) {
             if (torrents.orderColumn !== kept.by)
@@ -236,7 +250,7 @@ FocusScope {
                 height: Look.row - (Look.fullSelection ? 0 : 2)
                 radius: Look.radius
                 color: chosen ? (Look.fullSelection && !root.activeFocus ? Look.marked : Look.selected)
-                    : row === pointer.row ? Look.hover : row % 2 ? Look.stripe : "transparent"
+                    : row === pointer.row ? Look.hover : row % 2 && root.stripes ? Look.stripe : "transparent"
 
                 Rectangle {
                     visible: parent.chosen && !Look.fullSelection
@@ -283,7 +297,7 @@ FocusScope {
                             x: 12
                             anchors.verticalCenter: parent.verticalCenter
                             name: Look.stateIcons[nameCell.torrentState]
-                            color: nameCell.filled ? Look.selectedInk : Look.states[nameCell.torrentState]
+                            color: nameCell.filled ? Look.selectedInk : root.colourful ? Look.states[nameCell.torrentState] : Look.dim
                         }
                         Text {
                             anchors { left: sign.right; leftMargin: 8; right: parent.right; rightMargin: 8 }
@@ -349,7 +363,7 @@ FocusScope {
                         text: display
                         textFormat: Text.PlainText
                         color: selected && Look.fullSelection && root.activeFocus ? Look.selectedInk
-                            : kind === 3 ? Look.states[torrentState] : Look.text
+                            : kind === 3 && root.colourful ? Look.states[torrentState] : Look.text
                         font.pixelSize: Look.textSize
                         horizontalAlignment: numeric ? Text.AlignRight : Text.AlignLeft
                         verticalAlignment: Text.AlignVCenter
@@ -385,6 +399,7 @@ FocusScope {
                 else
                     root.selection.click(row, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier)
             }
+            onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton && root.rowAt(mouse.y) >= 0) root.doubleClicked() }
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton && root.selection.count > 0)
                     root.menuWanted()

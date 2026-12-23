@@ -20,6 +20,8 @@ class TorrentModel : public QAbstractTableModel
     /** Empty: any; "=": those without one; "=name": those with this one. */
     Q_PROPERTY(QString category READ category WRITE setCategory NOTIFY filterChanged)
     Q_PROPERTY(QString tag READ tag WRITE setTag NOTIFY filterChanged)
+    /** As above, or "!" and the number of a Torrent::Trouble. */
+    Q_PROPERTY(QString tracker READ tracker WRITE setTracker NOTIFY filterChanged)
     Q_PROPERTY(QString search READ search WRITE setSearch NOTIFY searchChanged)
     Q_PROPERTY(int orderColumn READ orderColumn NOTIFY orderChanged)
     Q_PROPERTY(bool descending READ descending NOTIFY orderChanged)
@@ -28,10 +30,17 @@ class TorrentModel : public QAbstractTableModel
      * TableView could move columns itself, but in Qt 6.12.1 it then crashes when a row is added.
      */
     Q_PROPERTY(QList<int> columnOrder READ columnOrder WRITE setColumnOrder NOTIFY columnOrderChanged)
+    /** Nobody is told of changes in these. */
+    Q_PROPERTY(QList<int> hiddenColumns READ hiddenColumns WRITE setHiddenColumns NOTIFY hiddenColumnsChanged)
+    /** Zeros are shown (0), left out (1), or left out for stopped torrents (2). */
+    Q_PROPERTY(int hideZero MEMBER m_hideZero NOTIFY hideZeroChanged)
     Q_PROPERTY(int shown READ shown NOTIFY shownChanged)
 
 public:
-    enum Column { Name, Size, Progress, Status, Seeds, Peers, Down, Up, Eta, Ratio, Category, Added, ColumnCount };
+    enum Column { Name, Size, Progress, Status, Seeds, Peers, Down, Up, Eta, Ratio, Category, Added
+        , Queue, Popularity, Tags, Created, Finished, Tracker, DownLimit, UpLimit, Downloaded, Uploaded, SessionDown, SessionUp, Remaining
+        , TimeActive, Folder, UnfinishedFolder, Have, RatioLimit, SeenComplete, LastActivity, TotalSize, Availability, HashV1, HashV2
+        , Reannounce, Private, ColumnCount }; // new ones go to the end, as windows remember them by number
     enum Role { StateRole = Qt::UserRole + 1, ProgressRole, NumericRole, ColumnRole };
     enum Filter { All, Downloading, Seeding, Completed, Running, Stopped, Active, Checking, Errored, FilterCount };
     Q_ENUM(Filter)
@@ -55,12 +64,16 @@ public:
     void setCategory(const QString &category);
     QString tag() const { return m_tag; }
     void setTag(const QString &tag);
+    QString tracker() const { return m_tracker; }
+    void setTracker(const QString &tracker);
     QString search() const { return m_words.join(u' '); }
     void setSearch(const QString &search);
     int orderColumn() const { return m_column; }
     bool descending() const { return m_descending; }
     QList<int> columnOrder() const { return m_order; }
     /** Nothing happens when it does not hold every column once. */
+    QList<int> hiddenColumns() const { return m_hidden; }
+    void setHiddenColumns(const QList<int> &hidden);
     void setColumnOrder(const QList<int> &order);
     int shown() const { return int(m_rows.size()); }
 
@@ -69,6 +82,7 @@ public:
     Q_INVOKABLE static QString title(int column);
     /** Has views read these rows once more. */
     Q_INVOKABLE void readAgain(int first, int last);
+    Q_INVOKABLE int stateOf(int row) const { return row >= 0 && row < rowCount() ? int(at(row).state) : -1; }
     Q_INVOKABLE QString text(int row, int column) const { return text(at(row), column); }
 
     /** For names: in the order of the language, 2 before 10. */
@@ -82,15 +96,20 @@ public:
     static QString stateName(Torrent::State state);
     static qint64 secondsLeft(const Torrent &torrent);
     static QString duration(qint64 seconds);
+    static QString date(qint64 seconds);
+    static QString ratio(double value);
 
 signals:
+    void hideZeroChanged();
     void filterChanged();
     void searchChanged();
     void orderChanged();
     void columnOrderChanged();
+    void hiddenColumnsChanged();
     void shownChanged();
 
 private:
+    int m_hideZero = 0;
     struct Row
     {
         int id = 0;
@@ -106,7 +125,8 @@ private:
         bool operator==(const Columns &) const = default;
     };
 
-    static Columns changed(const Torrent &before, const Torrent &now);
+    /** The places at which views show something else now. */
+    Columns changed(const Torrent &before, const Torrent &now) const;
     QString text(const Torrent &torrent, int column) const;
     bool accepts(const Torrent &torrent) const;
     bool before(const Row &left, const Row &right) const;
@@ -121,8 +141,10 @@ private:
     int m_filter = All;
     QString m_category;
     QString m_tag;
+    QString m_tracker;
     QStringList m_words;
     QList<int> m_order;
+    QList<int> m_hidden;
     int m_column = Added;
     bool m_descending = true;
     QCollator m_collator;

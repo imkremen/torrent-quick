@@ -6,11 +6,14 @@ FocusScope {
     id: root
 
     required property Engine engine
-    readonly property FileModel files: engine.files
+    property FileModel files: engine.files
+    /** They belong to a torrent not yet added: nothing is downloaded, opened or renamed. */
+    property bool fresh: false
+    property string empty: qsTr("The files are not known yet")
 
     ListView {
         id: list
-        objectName: "files"
+        objectName: root.fresh ? "newList" : "files"
 
         anchors.fill: parent
         model: root.files
@@ -61,7 +64,7 @@ FocusScope {
                     list.forceActiveFocus()
                     list.currentIndex = line.index
                 }
-                onDoubleTapped: if (line.folder) root.files.fold(line.index, !line.open)
+                onDoubleTapped: line.folder ? root.files.fold(line.index, !line.open) : root.fresh || root.engine.openFile(line.index)
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
@@ -103,7 +106,7 @@ FocusScope {
             }
             Text {
                 id: size
-                anchors { right: track.left; rightMargin: 16 }
+                anchors { right: root.fresh ? priority.left : track.left; rightMargin: 16 }
                 width: 80
                 height: parent.height
                 text: line.size
@@ -114,6 +117,7 @@ FocusScope {
             }
             Rectangle {
                 id: track
+                visible: !root.fresh
                 anchors { right: percent.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                 width: 70
                 height: 4
@@ -129,6 +133,7 @@ FocusScope {
             Text {
                 id: percent
                 anchors { right: priority.left; rightMargin: 16 }
+                visible: !root.fresh
                 width: 46
                 height: parent.height
                 text: line.percent
@@ -163,7 +168,7 @@ FocusScope {
     Text {
         anchors.centerIn: parent
         visible: list.count === 0
-        text: qsTr("The files are not known yet")
+        text: root.empty
         color: Look.dim
         font.pixelSize: Look.textSize
     }
@@ -180,9 +185,30 @@ FocusScope {
             popup()
         }
 
+        LookMenuItem { visible: !root.fresh; text: qsTr("Open"); onTriggered: root.engine.openFile(menu.row) }
+        LookMenuItem { visible: !root.fresh; text: qsTr("Show in the folder"); onTriggered: root.engine.openFile(menu.row, true) }
+        LookMenuItem { visible: !root.fresh; text: qsTr("Rename…"); onTriggered: renaming.open() }
+        LookSeparator { visible: !root.fresh; height: visible ? implicitHeight : 0 }
         LookMenuItem { text: qsTr("Highest"); onTriggered: root.files.setPriority(menu.row, FileModel.Highest) }
         LookMenuItem { text: qsTr("High"); onTriggered: root.files.setPriority(menu.row, FileModel.High) }
         LookMenuItem { text: qsTr("Normal"); onTriggered: root.files.setPriority(menu.row, FileModel.Normal) }
         LookMenuItem { text: qsTr("Do not download"); onTriggered: root.files.setPriority(menu.row, FileModel.Skip) }
+    }
+
+    LookDialog {
+        id: renaming
+        objectName: "renameFile"
+        title: qsTr("Rename")
+        accept: qsTr("Save")
+        ready: fileName.text.trim().length > 0
+        check: () => root.engine.renameFile(menu.row, fileName.text)
+        onAboutToShow: fileName.text = root.files.pathOf(menu.row).split("/").pop()
+        onOpened: {
+            fileName.forceActiveFocus()
+            // Mostly only the name is meant, not the ending.
+            const end = fileName.text.lastIndexOf(".")
+            fileName.select(0, end > 0 && !root.files.isFolder(menu.row) ? end : fileName.text.length)
+        }
+        LookField { id: fileName; objectName: "fileName"; width: parent.width; Accessible.name: qsTr("Name"); onAccepted: if (renaming.ready) renaming.accept_() }
     }
 }

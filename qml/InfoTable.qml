@@ -1,0 +1,191 @@
+import QtQuick
+import QtQuick.Controls.Basic
+
+/** A small table for some hundreds of lines, ordered by a click on a title. Lines are as in Engine.lines. */
+FocusScope {
+    id: root
+
+    property var lines: []
+    /** Maps of "title", "width" and "numeric". */
+    required property var columns
+    property int by: 0
+    property bool descending: false
+    property string empty
+    /** The ids of the selected lines. */
+    property var chosen: []
+    property int current: -1
+    property int anchorLine: -1
+    readonly property var chosenLines: ordered.filter(one => chosen.includes(one.id))
+    readonly property var ordered: {
+        const known = lines.slice()
+        const [column, sign] = [by, descending ? -1 : 1]
+        // What cannot be removed stays above, as DHT and the like above the trackers.
+        const own = known.filter(one => one.fixed)
+        const others = known.filter(one => !one.fixed)
+        others.sort((a, b) => {
+            const [left, right] = [a.keys[column], b.keys[column]]
+            const order = typeof left === "string" ? left.localeCompare(right) : left - right
+            return sign * order || (a.id < b.id ? -1 : 1)
+        })
+        return own.concat(others)
+    }
+
+    signal menuWanted
+    signal opened(id: string)
+
+    function choose(row: int, more: bool, range: bool) {
+        if (row < 0 || row >= ordered.length) {
+            chosen = []
+            return
+        }
+        const id = ordered[row].id
+        if (range && anchorLine >= 0) {
+            chosen = ordered.slice(Math.min(row, anchorLine), Math.max(row, anchorLine) + 1).map(one => one.id)
+        } else {
+            chosen = !more ? [id] : chosen.includes(id) ? chosen.filter(one => one !== id) : chosen.concat([id])
+            anchorLine = row
+        }
+        current = row
+        list.positionViewAtIndex(row, ListView.Contain)
+    }
+
+    readonly property real wholeWidth: columns.reduce((sum, one) => sum + one.width, 0)
+
+    Item {
+        id: header
+        anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 8; rightMargin: 8 }
+        height: Look.row
+        clip: true
+        Row {
+            x: -list.contentX
+            Repeater {
+                model: root.columns
+                AbstractButton {
+                    id: title
+                    required property int index
+                    required property var modelData
+                    readonly property bool ordered: root.by === index
+                    width: modelData.width
+                    height: header.height
+                    focusPolicy: Qt.NoFocus
+                    text: modelData.title
+                    Accessible.role: Accessible.ColumnHeader
+                    onClicked: {
+                        root.descending = ordered ? !root.descending : !!modelData.numeric
+                        root.by = index
+                    }
+                    background: Rectangle { radius: Look.radius; color: title.hovered ? Look.hover : "transparent" }
+                    contentItem: Text {
+                        leftPadding: 8
+                        rightPadding: title.ordered ? 18 : 8
+                        text: title.text
+                        color: title.ordered ? Look.text : Look.dim
+                        font { pixelSize: Look.textSize - 1; weight: title.ordered ? Font.DemiBold : Font.Normal }
+                        horizontalAlignment: title.modelData.numeric ? Text.AlignRight : Text.AlignLeft
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                    Glyph { visible: title.ordered; anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } size: 11; name: root.descending ? "go-down" : "go-up" }
+                }
+            }
+        }
+    }
+
+    ListView {
+        id: list
+        anchors { left: header.left; right: header.right; top: header.bottom; bottom: parent.bottom }
+        // The number only, so that the lines stay when what they show changes.
+        model: root.ordered.length
+        contentWidth: Math.max(width, root.wholeWidth)
+        flickableDirection: Flickable.HorizontalAndVerticalFlick
+        boundsBehavior: Flickable.StopAtBounds
+        clip: true
+        focus: true
+        activeFocusOnTab: true
+        keyNavigationEnabled: false
+        reuseItems: true
+        ScrollBar.vertical: Bar {}
+        ScrollBar.horizontal: Bar {}
+        Accessible.role: Accessible.Table
+
+        delegate: Item {
+            id: row
+            required property int index
+            readonly property var line: root.ordered[index]
+            readonly property bool chosen: line ? root.chosen.includes(line.id) : false
+            readonly property bool filled: chosen && Look.fullSelection && root.activeFocus
+            width: ListView.view.contentWidth
+            height: Look.row
+            Accessible.role: Accessible.Row
+            Accessible.name: line?.cells.join(", ") ?? ""
+
+            Rectangle {
+                anchors { fill: parent; topMargin: 1; bottomMargin: 1 }
+                radius: Look.radius
+                color: row.chosen ? (row.filled ? Look.selected : Look.marked) : hover.hovered ? Look.hover : "transparent"
+            }
+            HoverHandler { id: hover }
+            Row {
+                Repeater {
+                    model: root.columns
+                    Text {
+                        required property int index
+                        required property var modelData
+                        width: modelData.width
+                        height: row.height
+                        leftPadding: 8
+                        rightPadding: 8
+                        text: row.line?.cells[index] ?? ""
+                        textFormat: Text.PlainText
+                        color: row.filled ? Look.selectedInk : row.line?.fixed ? Look.dim : Look.text
+                        font { pixelSize: Look.textSize - 1; weight: row.line?.strong ? Font.DemiBold : Font.Normal }
+                        horizontalAlignment: modelData.numeric ? Text.AlignRight : Text.AlignLeft
+                        verticalAlignment: Text.AlignVCenter
+                        elide: Text.ElideRight
+                    }
+                }
+            }
+        }
+
+        MouseArea {
+            anchors { fill: parent; rightMargin: 12; bottomMargin: 12 }
+            parent: list
+            z: 1
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
+            onPressed: mouse => {
+                root.forceActiveFocus()
+                list.forceActiveFocus()
+                const at = list.indexAt(1 + list.contentX, mouse.y + list.contentY)
+                if (mouse.button === Qt.LeftButton || at < 0 || !root.chosen.includes(root.ordered[at].id))
+                    root.choose(at, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier)
+            }
+            onClicked: mouse => { if (mouse.button === Qt.RightButton) root.menuWanted() }
+            onDoubleClicked: mouse => {
+                const at = list.indexAt(1 + list.contentX, mouse.y + list.contentY)
+                if (at >= 0)
+                    root.opened(root.ordered[at].id)
+            }
+        }
+        Keys.onPressed: event => {
+            const steps = { [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_Home]: -count, [Qt.Key_End]: count }
+            if (event.key in steps && count > 0)
+                root.choose(Math.max(0, Math.min(count - 1, root.current + steps[event.key])), false, event.modifiers & Qt.ShiftModifier)
+            else if (event.matches(StandardKey.SelectAll))
+                root.chosen = root.ordered.map(one => one.id)
+            else if (event.key === Qt.Key_Menu)
+                root.menuWanted()
+            else if (event.key === Qt.Key_Return && root.current >= 0 && root.current < count)
+                root.opened(root.ordered[root.current].id)
+            else
+                return
+            event.accepted = true
+        }
+    }
+    Text {
+        anchors.centerIn: list
+        visible: list.count === 0
+        text: root.empty
+        color: Look.dim
+        font.pixelSize: Look.textSize
+    }
+}

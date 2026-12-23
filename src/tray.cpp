@@ -72,7 +72,9 @@ Tray::Tray(QQuickWindow *window, Engine *engine, Memory *memory, QObject *parent
         slow->setChecked(m_engine->isSlow());
         pause->setChecked(m_engine->isPaused());
         for (QAction *action : {files, links, limits})
-            action->setEnabled(m_engine->ready());
+            action->setEnabled(m_engine->ready() && !m_engine->isLocked());
+        for (QAction *action : {slow, pause})
+            action->setEnabled(!m_engine->isLocked());
         for (const auto &[action, sign] : m_signs.asKeyValueRange())
         {
             if (!sign.isEmpty())
@@ -85,6 +87,7 @@ Tray::Tray(QQuickWindow *window, Engine *engine, Memory *memory, QObject *parent
     connect(m_window, &QWindow::visibleChanged, this, refresh);
     connect(m_engine, &Engine::modeChanged, this, refresh);
     connect(m_engine, &Engine::readyChanged, this, refresh);
+    connect(m_engine, &Engine::lockedChanged, this, refresh);
 #ifndef Q_OS_WIN
     m_icon.setContextMenu(&m_menu);
 #endif
@@ -117,6 +120,11 @@ Tray::Tray(QQuickWindow *window, Engine *engine, Memory *memory, QObject *parent
     {
         if (m_icon.isVisible() && m_memory->value(u"notify"_s, true).toBool())
             m_icon.showMessage(tr("Download finished"), name, QGuiApplication::windowIcon());
+    });
+    connect(m_engine, &Engine::added, this, [this](const QString &name)
+    {
+        if (m_icon.isVisible() && m_memory->value(u"notifyAdded"_s, false).toBool())
+            m_icon.showMessage(tr("New torrent"), name, QGuiApplication::windowIcon());
     });
     connect(m_window, &QWindow::visibleChanged, this, [this](const bool visible)
     {
@@ -162,7 +170,5 @@ void Tray::hideWindow()
 
 void Tray::quit()
 {
-    QMetaObject::invokeMethod(m_window, "remember");
-    m_window->setProperty("leaving", true);
-    QCoreApplication::quit();
+    QMetaObject::invokeMethod(m_window, "askToQuit");
 }

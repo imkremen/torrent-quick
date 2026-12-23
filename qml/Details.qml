@@ -7,7 +7,8 @@ Item {
 
     required property Engine engine
     property var torrent: ({})
-    property bool showFiles: false
+    /** about, trackers, peers, webSeeds, speed or files */
+    property string page: "about"
     property var heights: ({ about: 170, files: 300 })
 
     function refresh() {
@@ -36,8 +37,8 @@ Item {
         }
     }
 
-    // Files are looked up only while somebody sees them.
-    Binding { target: details.engine; property: "followFiles"; value: details.visible && details.showFiles }
+    // Only what somebody sees is looked up.
+    Binding { target: details.engine; property: "followed"; value: !details.visible ? "" : ({ about: "pieces", speed: "" })[details.page] ?? details.page }
 
     Component.onCompleted: refresh()
     Connections {
@@ -79,30 +80,25 @@ Item {
         id: tabs
         anchors { right: parent.right; rightMargin: 16; top: parent.top; topMargin: 8 }
         spacing: 2
-        Tab { text: qsTr("About"); checked: !details.showFiles; onClicked: details.showFiles = false }
-        Tab { objectName: "filesTab"; text: qsTr("Files"); checked: details.showFiles; onClicked: details.showFiles = true }
-    }
-    Files {
-        anchors { left: parent.left; right: parent.right; top: track.bottom; topMargin: 8; bottom: parent.bottom; bottomMargin: 4 }
-        visible: details.showFiles
-        engine: details.engine
-    }
-    Grid {
-        visible: !details.showFiles
-        anchors { left: title.left; right: track.right; top: track.bottom; topMargin: 12 }
-        columns: Math.max(1, Math.floor(width / 250))
-        rowSpacing: 8
-
         Repeater {
-            model: details.torrent.fields ?? []
-
-            Row {
+            model: [["about", qsTr("About")], ["trackers", qsTr("Trackers")], ["peers", qsTr("Peers")], ["webSeeds", qsTr("Web seeds")], ["speed", qsTr("Speed")], ["files", qsTr("Files")]]
+            Tab {
                 required property var modelData
-                width: 250
-                spacing: 8
-                Text { width: 78; text: modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
-                Text { width: 156; text: modelData[1]; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+                objectName: modelData[0] + "Tab"
+                text: modelData[1]
+                checked: details.page === modelData[0]
+                onClicked: details.page = modelData[0]
             }
         }
     }
+    component Page: Loader {
+        required property string page
+        anchors { left: parent.left; right: parent.right; top: track.bottom; topMargin: 8; bottom: parent.bottom; bottomMargin: 4 }
+        active: details.page === page
+        visible: active
+    }
+    Page { page: "about"; anchors { leftMargin: 16; rightMargin: 4; topMargin: 12 } sourceComponent: About { engine: details.engine; torrent: details.torrent } }
+    Page { page: "speed"; sourceComponent: Speed { engine: details.engine } }
+    Page { page: "files"; sourceComponent: Files { engine: details.engine } }
+    Page { page: details.page; active: ["trackers", "peers", "webSeeds"].includes(page); sourceComponent: Lines { engine: details.engine; kind: details.page } }
 }

@@ -1,10 +1,18 @@
 #include <fstream>
 
+#include <QDirIterator>
 #include <QProcess>
 #include <QSettings>
 #include <QSignalSpy>
 #include <QTcpServer>
+#include <QTcpSocket>
 #include <QTemporaryDir>
+#include <QJsonDocument>
+#include <QNetworkAccessManager>
+#include <QNetworkProxy>
+#include <QNetworkReply>
+#include <QSet>
+#include <QUuid>
 #include <QtTest>
 
 #include <libtorrent/create_torrent.hpp>
@@ -13,6 +21,10 @@
 #include <libtorrent/torrent_info.hpp>
 
 #include "base/bittorrent/session.h"
+#include "base/bittorrent/torrent.h"
+#include "base/bittorrent/trackerentrystatus.h"
+#include "base/logger.h"
+#include "maker.h"
 #include "qbtengine.h"
 
 using namespace Qt::Literals;
@@ -212,7 +224,7 @@ private slots:
         engine->selection()->click(0, false, false);
 
         QVERIFY(!engine->putCategory(u"wrong//name"_s, {}).isEmpty());
-        QVERIFY(!engine->putCategory(u"Films"_s, u"not/absolute"_s).isEmpty());
+        QVERIFY(!engine->putCategory(u"Films"_s, {{u"folder"_s, u"not/absolute"_s}}).isEmpty());
         QCOMPARE(engine->putCategory(u"Films"_s, {}), QString());
         QCOMPARE(engine->addTag(u"keep"_s), QString());
         QVERIFY(!engine->addTag(u"a,b"_s).isEmpty());
@@ -273,6 +285,59 @@ private slots:
         QTRY_COMPARE(engine->categories().size(), 1);
     }
 
+    void trackersPeersAndPieces()
+    {
+        const auto engine = start();
+        QTRY_COMPARE(engine->torrents()->rowCount(), 1);
+        engine->selection()->click(0, false, false);
+        const auto torrent = [&]() -> const Torrent & { return engine->torrents()->at(0); };
+        QTRY_COMPARE(torrent().hashV1.size(), 40);
+        QCOMPARE(torrent().totalSize, content.size());
+        QTRY_COMPARE(torrent().have, content.size()); // told a little later
+        QVERIFY(torrent().finished > 0);
+        QCOMPARE(QDir(torrent().folder), QDir(m_downloads));
+        QVERIFY(torrent().trackers.isEmpty());
+
+        engine->setFollowed(u"trackers"_s);
+        QTRY_COMPARE(engine->lines().size(), 3); // DHT, PeX, LSD
+        QVERIFY(!engine->addLines(u"trackers"_s, u"udp://127.0.0.1:9/announce\nnonsense"_s).isEmpty());
+        // Nobody listens there, and nothing leaves this computer.
+        QCOMPARE(engine->addLines(u"trackers"_s, u"http://127.0.0.1:9/announce\n\nudp://127.0.0.1:9/announce"_s), QString());
+        QTRY_COMPARE(engine->lines().size(), 5);
+        QTRY_COMPARE(torrent().trackers, QStringList {u"127.0.0.1"_s});
+        QTRY_COMPARE(engine->trackers().size(), 5);
+        QVERIFY(engine->trackersText().startsWith(u"http://127.0.0.1:9/announce\n\nudp:"_s));
+        engine->askTrackers({u"http://127.0.0.1:9/announce"_s});
+        QTRY_VERIFY_WITH_TIMEOUT(torrent().trackerTrouble != 0, 30'000);
+        engine->torrents()->setTracker(u"=127.0.0.1"_s);
+        QCOMPARE(engine->torrents()->rowCount(), 1);
+        engine->torrents()->setTracker(u"="_s);
+        QCOMPARE(engine->torrents()->rowCount(), 0);
+        engine->torrents()->setTracker({});
+        engine->selection()->click(0, false, false);
+        QCOMPARE(engine->setTrackersText(u"udp://127.0.0.1:10/announce"_s), QString());
+        QTRY_COMPARE(engine->lines().size(), 4);
+        engine->removeLines(u"trackers"_s, {u"udp://127.0.0.1:10/announce"_s});
+        QTRY_COMPARE(engine->lines().size(), 3);
+        QTRY_VERIFY(torrent().trackers.isEmpty());
+
+        engine->setFollowed(u"webSeeds"_s);
+        QVERIFY(!engine->addLines(u"webSeeds"_s, u"ftp:nothing"_s).isEmpty());
+        QCOMPARE(engine->addLines(u"webSeeds"_s, u"http://127.0.0.1:9/files/"_s), QString());
+        QTRY_COMPARE(engine->lines().size(), 1);
+        engine->removeLines(u"webSeeds"_s, {u"http://127.0.0.1:9/files/"_s});
+        QTRY_COMPARE(engine->lines().size(), 0);
+
+        engine->setFollowed(u"peers"_s);
+        QVERIFY(!engine->addLines(u"peers"_s, u"127.0.0.1"_s).isEmpty());
+        QCOMPARE(engine->addLines(u"peers"_s, u"127.0.0.1:9"_s), QString());
+
+        engine->setFollowed(u"pieces"_s);
+        QTRY_COMPARE(engine->pieces().count(1.0f), engine->pieces().size());
+        QVERIFY(engine->pieces().size() > 1);
+        QTRY_VERIFY(engine->speeds()->samples(60).size() > 1);
+    }
+
     void removingKeepsOrDeletesTheFiles()
     {
         const auto engine = start();
@@ -284,7 +349,7 @@ private slots:
         QVERIFY(QFile::exists(m_downloads + u"/sample.bin"_s));
 
         // From the file this time; what is already there is found by checking.
-        engine->addFiles({QUrl::fromLocalFile(m_dir.filePath(u"sample.torrent"_s))});
+        engine->add(m_dir.filePath(u"sample.torrent"_s));
         QTRY_COMPARE(engine->torrents()->rowCount(), 1);
         QTRY_COMPARE_WITH_TIMEOUT(state(*engine), Torrent::State::Seeding, 20'000);
         engine->selection()->all();
@@ -296,10 +361,16 @@ private slots:
     void onlyChosenFilesAreDownloaded()
     {
         const auto engine = start();
-        engine->setFollowFiles(true);
-        QSignalSpy choose {engine.get(), &Engine::chooseFiles};
-        engine->add(m_pack, true);
-        QTRY_COMPARE(choose.count(), 1);
+        engine->setFollowed(u"files"_s);
+        connect(engine.get(), &Engine::failed, engine.get(), [](const QString &why) { qWarning() << why; });
+        QVariantMap options = engine->usualOptions();
+        options[u"stopAt"_s] = 1;
+        QSignalSpy looked {engine.get(), &Engine::looked};
+        engine->look(m_pack);
+        QTRY_VERIFY(!looked.isEmpty());
+        QCOMPARE(engine->addLooked(options), QString()); // without waiting for the files
+        QTRY_COMPARE(engine->torrents()->rowCount(), 1);
+        engine->selection()->click(0, false, false);
         FileModel &files = *engine->files();
         // The list comes with the metadata, and with it the torrent stops.
         QTRY_COMPARE_WITH_TIMEOUT(int(files.files()), 2, 20'000);
@@ -312,8 +383,11 @@ private slots:
         files.setPriority(2, FileModel::Highest);
         QCOMPARE(files.index(2).data(FileModel::PriorityRole).toInt(), int(FileModel::Highest));
 
+        engine->setFollowed(u"peers"_s);
         engine->startSelected();
+        QTRY_VERIFY_WITH_TIMEOUT(!engine->lines().isEmpty() || state(*engine) == Torrent::State::Seeding, 40'000);
         QTRY_COMPARE_WITH_TIMEOUT(state(*engine), Torrent::State::Seeding, 40'000);
+        engine->setFollowed(u"files"_s);
         QCOMPARE(engine->torrents()->at(0).size, content.size());
         QFile wanted {m_downloads + u"/pack/wanted.bin"_s};
         QTRY_VERIFY(wanted.exists());
@@ -323,8 +397,419 @@ private slots:
         QVERIFY(files.index(1).data(FileModel::ProgressRole).toDouble() < 1);
     }
 
+    void newOnesAreLookedAtFirst()
+    {
+        const auto engine = start();
+        const auto rows = engine->torrents()->rowCount();
+        QVariantMap about;
+        connect(engine.get(), &Engine::looked, engine.get(), [&](const QVariantMap &one) { about = one; });
+        engine->look(m_dir.filePath(u"nothing.torrent"_s));
+        QVERIFY(!about.value(u"problem"_s).toString().isEmpty());
+        engine->look(m_dir.filePath(u"sample.torrent"_s));
+        QCOMPARE(about.value(u"name"_s), u"sample.bin"_s);
+        QVERIFY(about.value(u"known"_s).toBool());
+        QCOMPARE(engine->newFiles()->count(), 1);
+        engine->dropLooked();
+        QCOMPARE(engine->newFiles()->count(), 0);
+        QCOMPARE(engine->torrents()->rowCount(), rows);
+
+        engine->look(m_dir.filePath(u"sample.torrent"_s));
+        engine->newFiles()->setAll(false);
+        QVariantMap options = engine->usualOptions();
+        options[u"category"_s] = u"New"_s;
+        options[u"tags"_s] = QStringList {u"first"_s};
+        options[u"start"_s] = false;
+        options[u"name"_s] = u"chosen name"_s;
+        options[u"downLimit"_s] = 70;
+        options[u"limits"_s] = QVariantMap {{u"ratio"_s, 3.5}, {u"time"_s, -1}, {u"action"_s, 1}};
+        QVERIFY(!engine->addLooked(options).isEmpty()); // no file is chosen
+        engine->newFiles()->setAll(true);
+        QCOMPARE(engine->putCategory(u"New"_s, {{u"limits"_s, QVariantMap {{u"ratio"_s, 7}}}}), QString());
+        QCOMPARE(engine->addLooked(options), QString());
+        QTRY_COMPARE(engine->torrents()->rowCount(), rows + 1);
+        int row = 0;
+        while (engine->torrents()->at(row).name != u"chosen name")
+            QVERIFY(++row < engine->torrents()->rowCount());
+        const Torrent added = engine->torrents()->at(row);
+        QCOMPARE(added.category, u"New"_s);
+        QCOMPARE(added.tags, QStringList {u"first"_s});
+        QCOMPARE(added.downLimit, 70 * 1024);
+        QCOMPARE(added.ratioLimit, 3.5);
+
+        engine->selection()->click(row, false, false);
+        QVariantMap limits = engine->limitsOfSelected();
+        QCOMPARE(limits.value(u"downLimit"_s).toInt(), 70);
+        QCOMPARE(limits.value(u"limits"_s).toMap().value(u"action"_s).toInt(), 1);
+        QCOMPARE(engine->setLimits({{u"upLimit"_s, 30}, {u"dht"_s, false}, {u"comment"_s, u"a word"_s}, {u"limits"_s, QVariantMap {{u"ratio"_s, -2}}}}), QString());
+        limits = engine->limitsOfSelected();
+        QCOMPARE(limits.value(u"upLimit"_s).toInt(), 30);
+        QTRY_COMPARE(engine->limitsOfSelected().value(u"dht"_s).toBool(), false);
+        QCOMPARE(limits.value(u"comment"_s), u"a word"_s);
+        QCOMPARE(engine->torrents()->at(row).ratioLimit, 7.0); // the one of the category now
+        QCOMPARE(engine->categoryOptions(u"New"_s).value(u"limits"_s).toMap().value(u"ratio"_s).toDouble(), 7.0);
+
+        engine->setFollowed(u"files"_s);
+        QTRY_COMPARE(engine->files()->count(), 1);
+        QVERIFY(!engine->renameFile(0, u"a/b"_s).isEmpty());
+        QCOMPARE(engine->renameFile(0, u"other.bin"_s), QString());
+        QTRY_COMPARE(engine->files()->pathOf(0), u"other.bin"_s);
+        engine->removeSelected(true);
+        QTRY_COMPARE(engine->torrents()->rowCount(), rows);
+        engine->removeCategory(u"New"_s);
+        engine->removeTag(u"first"_s);
+    }
+
+    void foldersAreWatched()
+    {
+        const auto engine = start();
+        const auto rows = engine->torrents()->rowCount();
+        const QString folder = m_dir.filePath(u"watched"_s);
+        QVERIFY(!engine->watch(folder, {}).isEmpty());
+        QVERIFY(QDir().mkpath(folder));
+        QCOMPARE(engine->watch(folder, {{u"start"_s, false}, {u"tags"_s, QStringList {u"seen"_s}}, {u"recursive"_s, true}}), QString());
+        QCOMPARE(engine->watched().size(), 1);
+        const QVariantMap options = engine->watched().first().toMap().value(u"options"_s).toMap();
+        QCOMPARE(options.value(u"start"_s).toBool(), false);
+        QVERIFY(options.value(u"recursive"_s).toBool() && !options.contains(u"managed"_s));
+        QVERIFY(QFile::copy(m_dir.filePath(u"sample.torrent"_s), folder + u"/one.torrent"_s));
+        QTRY_COMPARE_WITH_TIMEOUT(engine->torrents()->rowCount(), rows + 1, 25'000);
+        engine->unwatch(folder);
+        QTRY_COMPARE(engine->watched().size(), 0);
+        for (int row = 0; row < engine->torrents()->rowCount(); ++row)
+        {
+            if (engine->torrents()->at(row).tags.contains(u"seen"_s))
+                engine->selection()->click(row, false, false);
+        }
+        QCOMPARE(engine->selection()->count(), 1);
+        engine->removeSelected(false);
+        QTRY_COMPARE(engine->torrents()->rowCount(), rows);
+    }
+
+    void torrentsAreMade()
+    {
+        const auto engine = start();
+        const auto rows = engine->torrents()->rowCount();
+        QSignalSpy made {engine.get(), &Engine::made};
+        const QString folder = m_dir.filePath(u"made"_s);
+        QVERIFY(QDir().mkpath(folder));
+        write(folder + u"/мій файл.bin"_s, content);
+        QVariantMap job {{u"path"_s, folder}, {u"file"_s, m_dir.filePath(u"made.torrent"_s)}, {u"format"_s, 2}, {u"pieceSize"_s, 16384}, {u"private"_s, true}, {u"comment"_s, u"слово"_s}
+            , {u"trackers"_s, QStringList {u"http://127.0.0.1:9/announce"_s}}, {u"seed"_s, true}, {u"forever"_s, true}};
+        QVERIFY(engine->piecesOf(job) >= content.size() / 16384);
+        engine->make(job);
+        QTRY_COMPARE_WITH_TIMEOUT(made.count(), 1, 20'000);
+        QCOMPARE(made.first().at(1).toString(), QString());
+        QVERIFY(QFile::exists(m_dir.filePath(u"made.torrent"_s)));
+        QTRY_COMPARE(engine->torrents()->rowCount(), rows + 1);
+        int row = 0;
+        while (engine->torrents()->at(row).name != u"made")
+            QVERIFY(++row < engine->torrents()->rowCount());
+        QTRY_COMPARE(state(*engine, row), Torrent::State::Seeding);
+        QVERIFY(engine->torrents()->at(row).isPrivate && !engine->torrents()->at(row).hashV2.isEmpty() && !engine->torrents()->at(row).hashV1.isEmpty());
+        job[u"path"_s] = m_dir.filePath(u"nowhere"_s);
+        engine->make(job);
+        QTRY_COMPARE_WITH_TIMEOUT(made.count(), 2, 20'000);
+        QVERIFY(!made.last().at(1).toString().isEmpty());
+        engine->selection()->click(row, false, false);
+        engine->removeSelected(false);
+        QTRY_COMPARE(engine->torrents()->rowCount(), rows);
+    }
+
+    void everySettingCanBeSetToWhatItIs()
+    {
+        const auto engine = start();
+        const QVariantList lines = engine->settingLines();
+        QVERIFY(lines.size() > 180);
+        QSet<QString> keys;
+        QVariantMap same;
+        for (const QVariant &one : lines)
+        {
+            const QVariantMap line = one.toMap();
+            const QString key = line.value(u"key"_s).toString();
+            QVERIFY2(!keys.contains(key), qPrintable(key));
+            keys.insert(key);
+            const QString needs = line.value(u"needs"_s).toString();
+            QVERIFY2(needs.isEmpty() || std::ranges::any_of(lines, [&](const QVariant &other) { return other.toMap().value(u"key"_s) == needs; }), qPrintable(key));
+            QVERIFY(!line.value(u"page"_s).toString().isEmpty() && !line.value(u"group"_s).toString().isEmpty() && !line.value(u"name"_s).toString().isEmpty());
+            if (line.value(u"kind"_s) != u"action"_s)
+                same.insert(key, line.value(u"value"_s));
+        }
+        const QVariantMap before = engine->settings();
+        QCOMPARE(engine->change(same), QString());
+        QCOMPARE(engine->settings(), before);
+
+        // Each switch turns and stays turned.
+        for (const QVariant &one : lines)
+        {
+            const QVariantMap line = one.toMap();
+            const QString key = line.value(u"key"_s).toString();
+            if (line.value(u"kind"_s) != u"switch"_s || key.startsWith(u"web") || key == u"dyn" || key == u"dht" || key == u"lsd" || key == u"forwarding" || key.endsWith(u"Forwarding"))
+                continue;
+            const bool now = line.value(u"value"_s).toBool();
+            QCOMPARE(engine->change({{key, !now}}), QString());
+            QVERIFY2(engine->settings().value(key).toBool() == !now, qPrintable(key));
+            QCOMPARE(engine->change({{key, now}}), QString());
+        }
+        for (const QVariantMap &wrong : QList<QVariantMap> {{{u"port"_s, 70'000}}, {{u"web"_s, true}}, {{u"cookies"_s, u"no"_s}}, {{u"banned"_s, u"300.1.1.1"_s}}, {{u"scheduleTo"_s, u"25:00"_s}}
+            , {{u"encryption"_s, 9}}, {{u"webSubnetList"_s, u"here"_s}}, {{u"filterFile"_s, m_dir.filePath(u"none.dat"_s)}}})
+            QVERIFY(!engine->change(wrong).isEmpty());
+        QCOMPARE(engine->settings(), before);
+    }
+
+    void feedsAndTheirRulesWork()
+    {
+        // A small site with one feed.
+        QTcpServer site;
+        QVERIFY(site.listen(QHostAddress::LocalHost));
+        const QString magnet = u"magnet:?xt=urn:btih:1234567890123456789012345678901234567890&dn=Show.S01E02"_s;
+        QByteArray body = R"(<?xml version="1.0"?><rss version="2.0"><channel><title>My site</title>)";
+        for (const QString &title : {u"Show S01E02 720p"_s, u"Show S01E02 1080p"_s, u"Something else"_s})
+            body += u"<item><title>%1</title><guid>%1</guid><link>https://example.org/%2</link><description>&lt;b&gt;Text&lt;/b&gt;&lt;img src='http://127.0.0.1:%3/p.png'&gt;</description><enclosure type=\"application/x-bittorrent\" url=\"%4\"/></item>"_s
+                .arg(title).arg(title.size()).arg(site.serverPort()).arg(magnet.toHtmlEscaped()).toUtf8();
+        body += "</channel></rss>";
+        QStringList asked;
+        connect(&site, &QTcpServer::newConnection, &site, [&]
+        {
+            QTcpSocket *socket = site.nextPendingConnection();
+            connect(socket, &QTcpSocket::readyRead, socket, [&, socket]
+            {
+                const QString path = QString::fromLatin1(socket->readAll()).section(u' ', 1, 1);
+                asked.append(path);
+                const QByteArray answer = path == u"/feed.xml" ? body : path == u"/p.png" ? QByteArray("picture") : QByteArray();
+                socket->write((answer.isEmpty() ? QByteArray("HTTP/1.1 404 No\r\n") : QByteArray("HTTP/1.1 200 OK\r\n")) + "Connection: close\r\nContent-Length: " + QByteArray::number(answer.size()) + "\r\n\r\n" + answer);
+                socket->disconnectFromHost();
+            });
+        });
+        const QString url = u"http://127.0.0.1:%1/feed.xml"_s.arg(site.serverPort());
+        {
+            const auto engine = start();
+            Feeds &feeds = *engine->feeds();
+            QCOMPARE(engine->change({{u"rss"_s, true}, {u"rssDelay"_s, 0}}), QString());
+            QCOMPARE(feeds.addFolder(u"Mine"_s), QString());
+            QVERIFY(!feeds.addFolder(u"Mine"_s).isEmpty());
+            QCOMPARE(feeds.addFeed(url, u"Mine"_s, 0), QString());
+            QVERIFY(!feeds.addFeed(url, {}, 0).isEmpty());
+            feeds.refresh({});
+            QTRY_COMPARE_WITH_TIMEOUT(feeds.unread(), 3, 10'000);
+            // The feed names itself.
+            QTRY_COMPARE(feeds.items().at(1).toMap().value(u"path"_s).toString(), u"Mine\\My site"_s);
+            const QVariantList articles = feeds.articles(u"Mine"_s, true);
+            QCOMPARE(articles.size(), 3);
+            const QString id = articles.first().toMap().value(u"id"_s).toString();
+            const QVariantMap article = feeds.article(id);
+            QVERIFY(article.value(u"text"_s).toString().contains(u"<b>Text</b>") && !article.value(u"text"_s).toString().contains(u"img"));
+            QCOMPARE(article.value(u"pictures"_s).toInt(), 1);
+            QVERIFY(!asked.contains(u"/p.png"_s));
+            QSignalSpy pictured {&feeds, &Feeds::pictured};
+            feeds.askForPictures(id);
+            QTRY_VERIFY(!pictured.isEmpty());
+            QVERIFY(pictured.first().at(1).toString().contains(u"<img src=\"file:"));
+            feeds.markRead({id});
+            QTRY_COMPARE(feeds.unread(), 2);
+
+            // The rule takes one version of the episode only, and with its own options.
+            QVERIFY(!feeds.setRule({{u"name"_s, u"Show"_s}, {u"regex"_s, true}, {u"contains"_s, u"("_s}}).isEmpty());
+            QVERIFY(!feeds.setRule({{u"name"_s, u"Show"_s}, {u"episodes"_s, u"seven"_s}}).isEmpty());
+            QVERIFY(feeds.rules().isEmpty());
+            QCOMPARE(feeds.setRule({{u"name"_s, u"Show"_s}, {u"on"_s, true}, {u"contains"_s, u"show"_s}, {u"episodes"_s, u"1x2-5;"_s}, {u"feeds"_s, QStringList {url}}
+                , {u"options"_s, QVariantMap {{u"category"_s, u"Films"_s}, {u"start"_s, false}}}}), QString());
+            QCOMPARE(feeds.matches(u"Show"_s).size(), 2);
+            const int before = engine->torrents()->rowCount();
+            QCOMPARE(engine->change({{u"rssRules"_s, true}}), QString());
+            QTRY_COMPARE_WITH_TIMEOUT(engine->torrents()->rowCount(), before + 1, 10'000);
+            const Torrent &added = engine->torrents()->at(before);
+            QCOMPARE(added.category, u"Films"_s);
+            QCOMPARE(added.state, Torrent::State::Stopped);
+            QTRY_VERIFY(!feeds.rules().first().toMap().value(u"last"_s).toString().isEmpty());
+
+            QCOMPARE(feeds.copyRule(u"Show"_s, u"Other"_s), QString());
+            QVERIFY(!feeds.renameRule(u"Other"_s, u"Show"_s).isEmpty());
+            const QString file = m_dir.filePath(u"rules.json"_s);
+            QCOMPARE(feeds.exportRules(file), QString());
+            feeds.removeRule(u"Other"_s);
+            QTRY_COMPARE(feeds.rules().size(), 1);
+            QCOMPARE(feeds.importRules(file), QString());
+            QCOMPARE(feeds.rules().size(), 2);
+            QVERIFY(!feeds.importRules(m_dir.filePath(u"sample.torrent"_s)).isEmpty());
+            QCOMPARE(feeds.move(u"Mine\\My site"_s, u"My site"_s), QString());
+            feeds.remove(u"Mine"_s);
+            engine->selection()->click(before, false, false);
+            engine->removeSelected(false);
+            QTRY_COMPARE(engine->torrents()->rowCount(), before);
+        }
+        const auto engine = start();
+        QTRY_COMPARE(engine->feeds()->items().size(), 1);
+        QTRY_COMPARE(engine->feeds()->articles({}, false).size(), 3);
+        QCOMPARE(engine->feeds()->rules().size(), 2);
+        engine->feeds()->remove(u"My site"_s);
+        engine->feeds()->removeRule(u"Show"_s);
+        engine->feeds()->removeRule(u"Other"_s);
+        QCOMPARE(engine->change({{u"rss"_s, false}, {u"rssRules"_s, false}}), QString());
+    }
+
+    void pluginsSearch()
+    {
+        const auto engine = start();
+        Finder &finder = *engine->finder();
+        if (!finder.missing().isEmpty())
+            QSKIP(qPrintable(finder.missing()));
+        // A plugin that needs no site.
+        QFile plugin {m_dir.filePath(u"pretend.py"_s)};
+        QVERIFY(plugin.open(QIODevice::WriteOnly));
+        plugin.write(R"(#VERSION: 1.20
+from novaprinter import prettyPrinter
+
+class pretend(object):
+    url = 'https://example.org'
+    name = 'Pretend'
+    supported_categories = {'all': '0', 'software': '1'}
+
+    def search(self, what, cat='all'):
+        for at in range(3):
+            prettyPrinter({'link': 'magnet:?xt=urn:btih:%040x' % (at + 77), 'name': '%s %d %s' % (what.replace('%20', ' '), at, cat), 'size': '%d MB' % (at + 1), 'seeds': at * 10, 'leech': 2,
+                'engine_url': self.url, 'desc_link': 'https://example.org/%d' % at, 'pub_date': 1700000000})
+        prettyPrinter({'link': 'file:///x', 'name': 'other', 'size': '-1', 'seeds': -1, 'leech': -1, 'engine_url': self.url, 'desc_link': 'file:///etc/passwd', 'pub_date': -1})
+)");
+        plugin.close();
+        QSignalSpy told {&finder, &Finder::told};
+        connect(&finder, &Finder::failed, &finder, [](const QString &why) { qWarning() << why; });
+        finder.install({plugin.fileName()});
+        QTRY_COMPARE_WITH_TIMEOUT(finder.plugins().size(), 1, 20'000);
+        QVERIFY(!told.isEmpty());
+        QCOMPARE(finder.plugins().first().toMap().value(u"title"_s).toString(), u"Pretend"_s);
+        QCOMPARE(finder.categoriesOf({u"pretend"_s}).size(), 2);
+
+        const auto state = [&] { return finder.searches().first().toMap().value(u"state"_s).toInt(); };
+        const int id = finder.start(u"free \"big words\""_s, u"software"_s, {u"enabled"_s});
+        QVERIFY(id > 0);
+        QTRY_VERIFY_WITH_TIMEOUT(state() == 1, 20'000);
+        QCOMPARE(finder.history(), QStringList {u"free \"big words\""_s});
+        QCOMPARE(finder.results(id, {{u"everywhere"_s, true}}).size(), 4);
+        QCOMPARE(finder.results(id, {{u"everywhere"_s, true}, {u"leastSeeds"_s, 10}}).size(), 2);
+        QCOMPARE(finder.results(id, {{u"everywhere"_s, true}, {u"regex"_s, true}, {u"text"_s, u"[12] soft"_s}}).size(), 2);
+        QCOMPARE(finder.result(id, u"3"_s).value(u"page"_s).toString(), QString()); // never a local file
+        QSignalSpy found {&finder, &Finder::found};
+        finder.fetch(id, {u"1"_s}, true);
+        QCOMPARE(found.size(), 1);
+        QVERIFY(found.first().first().toStringList().first().startsWith(u"magnet:"));
+
+        finder.setPlugin(u"pretend"_s, false);
+        QSignalSpy failed {&finder, &Finder::failed};
+        QTest::ignoreMessage(QtWarningMsg, QRegularExpression(u"No plugin"_s));
+        QCOMPARE(finder.start(u"more"_s, u"all"_s, {u"enabled"_s}), 0);
+        QCOMPARE(failed.size(), 1);
+        finder.uninstall(u"pretend"_s);
+        QVERIFY(finder.plugins().isEmpty());
+        finder.close(id);
+        QVERIFY(finder.searches().isEmpty());
+    }
+
+    void theWebInterfaceAnswers()
+    {
+        const auto engine = start();
+        QTcpServer free;
+        QVERIFY(free.listen(QHostAddress::LocalHost));
+        const int port = free.serverPort();
+        free.close();
+        const QString password = QUuid::createUuid().toString();
+        QCOMPARE(engine->change({{u"web"_s, true}, {u"webAddress"_s, u"127.0.0.1"_s}, {u"webPort"_s, port}, {u"webForwarding"_s, false}, {u"webUser"_s, u"tester"_s}, {u"webPassword"_s, password}}), QString());
+        QNetworkAccessManager network;
+        network.setProxy(QNetworkProxy::NoProxy);
+        const auto ask = [&](const QString &path, const QByteArray &data)
+        {
+            QNetworkRequest request {QUrl(u"http://127.0.0.1:%1%2"_s.arg(port).arg(path))};
+            request.setHeader(QNetworkRequest::ContentTypeHeader, u"application/x-www-form-urlencoded"_s);
+            QNetworkReply *reply = data.isEmpty() ? network.get(request) : network.post(request, data);
+            QSignalSpy done {reply, &QNetworkReply::finished};
+            done.wait(5000);
+            reply->deleteLater();
+            return std::pair {reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt(), reply->readAll()};
+        };
+        QCOMPARE(ask(u"/api/v2/torrents/info"_s, {}).first, 403);
+        QVERIFY(ask(u"/"_s, {}).second.contains("<html")); // the pages are built in
+        ask(u"/api/v2/auth/login"_s, "username=tester&password=" + QUrl::toPercentEncoding(password));
+        const auto [status, text] = ask(u"/api/v2/torrents/info"_s, {});
+        QCOMPARE(status, 200);
+        QVERIFY(QJsonDocument::fromJson(text).isArray());
+        QCOMPARE(engine->change({{u"web"_s, false}}), QString());
+        QCOMPARE(ask(u"/"_s, {}).first, 0);
+    }
+
+    void logSumsAndPassword()
+    {
+        const QString word = QUuid::createUuid().toString();
+        {
+            const auto engine = start();
+            QSignalSpy told {engine.get(), &Engine::journalChanged};
+            LogMsg(u"a word of the test"_s, Log::WARNING);
+            QTRY_VERIFY(!told.isEmpty());
+            const QVariantList lines = engine->journal(u"messages"_s); // the engine may have said more since
+            const auto mine = std::ranges::find_if(lines, [](const QVariant &line) { return line.toMap().value(u"cells"_s).toStringList().at(2) == u"a word of the test"; });
+            QVERIFY(mine != lines.end());
+            QCOMPARE(mine->toMap().value(u"level"_s).toInt(), 2);
+            Logger::instance()->addPeer(u"192.0.2.7"_s, true, u"for the test"_s);
+            QCOMPARE(engine->journal(u"peers"_s).last().toMap().value(u"cells"_s).toStringList().at(1), u"192.0.2.7"_s);
+            QVERIFY(engine->statistics().size() > 10);
+            QVERIFY(engine->madeOf().contains(u"libtorrent"_s));
+            QCOMPARE(engine->connection().value(u"nodes"_s).toInt(), -1); // DHT is off here
+
+            engine->lock();
+            QVERIFY(!engine->isLocked()); // nothing could open it again
+            engine->setPassword(word);
+            engine->lock();
+            QVERIFY(engine->isLocked());
+        }
+        // A new start does not open it, and the password itself stands nowhere.
+        const auto engine = start();
+        QVERIFY(engine->isLocked());
+        QDirIterator files {m_profile, QDir::Files, QDirIterator::Subdirectories};
+        while (files.hasNext())
+        {
+            QFile file {files.next()};
+            if (file.open(QIODevice::ReadOnly))
+                QVERIFY2(!file.readAll().contains(word.toUtf8()), qPrintable(file.fileName()));
+        }
+        QVERIFY(!engine->unlock(u"wrong"_s));
+        QVERIFY(engine->isLocked());
+        QVERIFY(engine->unlock(word));
+        QVERIFY(!engine->isLocked());
+        engine->setPassword({});
+        QVERIFY(!engine->hasPassword());
+        QVERIFY(engine->change({{u"whenDone"_s, 2}}).isEmpty());
+        QCOMPARE(engine->settings().value(u"whenDone"_s).toInt(), 2);
+        QVERIFY(engine->change({{u"whenDone"_s, 0}}).isEmpty());
+    }
+
+    void aSecondSourceGivesItsTrackers()
+    {
+        const auto engine = start();
+        const QString hash = u"magnet:?xt=urn:btih:%1"_s.arg(QString(40, u'c'));
+        engine->add(hash, {{u"start"_s, false}});
+        QTRY_COMPARE(engine->torrents()->rowCount(), 1);
+        QTRY_COMPARE(state(*engine), Torrent::State::Stopped);
+        QSignalSpy here {engine.get(), &Engine::alreadyHere};
+        QSignalSpy failed {engine.get(), &Engine::failed};
+        const auto torrent = [] { return BitTorrent::Session::instance()->torrents().first(); };
+        engine->look(hash);
+        QCOMPARE(here.size(), 0); // it brings nothing new
+        QTRY_COMPARE(failed.size(), 1);
+        engine->look(hash + u"&tr=http%3A%2F%2F127.0.0.1%3A9%2Fannounce"_s);
+        QTRY_COMPARE(here.size(), 1);
+        QCOMPARE(torrent()->trackers().size(), 0);
+        engine->mergeTrackers();
+        QTRY_COMPARE(torrent()->trackers().size(), 1);
+        engine->selection()->all();
+        engine->removeSelected(false);
+        QTRY_COMPARE(engine->torrents()->rowCount(), 0);
+    }
+
     void settingsAreKept()
     {
+        const auto same = [](const QVariantMap &now, const QVariantMap &wanted)
+        {
+            for (const auto &[key, value] : wanted.asKeyValueRange())
+                QVERIFY2(now.value(key) == value, qPrintable(u"%1: %2, not %3"_s.arg(key, now.value(key).toString(), value.toString())));
+        };
         const QString other = m_dir.filePath(u"other"_s);
         QVERIFY(QDir().mkpath(other));
         QVariantMap wanted;
@@ -335,24 +820,43 @@ private slots:
             QVERIFY(!engine->change({{u"folder"_s, m_dir.filePath(u"nowhere"_s)}}).isEmpty());
             QCOMPARE(engine->settings(), wanted);
             wanted[u"folder"_s] = QDir::toNativeSeparators(other);
+            wanted[u"unfinishedFolder"_s] = QDir::toNativeSeparators(m_dir.filePath(u"unfinished"_s)); // else it goes with the other
             wanted[u"downloadLimit"_s] = 700;
             wanted[u"uploadLimit"_s] = 90;
             wanted[u"slowDownload"_s] = 25;
             wanted[u"port"_s] = 45'678;
             wanted[u"ratio"_s] = 1.5;
-            wanted[u"active"_s] = 2;
+            wanted[u"queueing"_s] = true;
+            wanted[u"activeDownloads"_s] = 2;
+            wanted[u"activeTorrents"_s] = -1;
+            wanted[u"seedTime"_s] = 90;
+            wanted[u"proxyHost"_s] = u"127.0.0.1"_s;
+            wanted[u"banned"_s] = u"10.1.2.3\n10.1.2.4"_s;
+            wanted[u"cookies"_s] = u".example.org\tTRUE\t/\tFALSE\t4102444800\tname\tvalue"_s;
+            wanted[u"scheduleFrom"_s] = u"09:05"_s;
+            wanted[u"diskQueue"_s] = 2048;
+            wanted[u"log"_s] = false;
             wanted[u"pex"_s] = true;
             QCOMPARE(engine->change(wanted), QString());
-            QCOMPARE(engine->settings(), wanted);
+            same(engine->settings(), wanted);
         }
         const auto engine = start();
-        QCOMPARE(engine->settings(), wanted);
+        same(engine->settings(), wanted);
         // What was skipped is still skipped.
-        engine->setFollowFiles(true);
+        engine->setFollowed(u"files"_s);
         engine->selection()->all();
         QTRY_COMPARE(engine->files()->index(1).data(FileModel::TickRole).toInt(), 0);
     }
 };
 
-QTEST_GUILESS_MAIN(TestEngine)
+int main(int argc, char *argv[])
+{
+    QCoreApplication app {argc, argv};
+    // The engine starts this program once more when it makes a torrent.
+    if (argc == 3 && app.arguments().at(1) == Maker::option)
+        Maker::run(app.arguments().at(2));
+    TestEngine test;
+    return QTest::qExec(&test, argc, argv);
+}
+
 #include "tst_engine.moc"

@@ -7,10 +7,12 @@ Popup {
 
     property string title
     property string accept
+    /** The other button; empty for windows that ask nothing. */
+    property string refuse: qsTr("Cancel")
     property bool ready: true
     default property alias inside: body.data
 
-    /** Returns what is wrong; the dialog stays open then. */
+    /** Returns what is wrong; the dialog stays open then. A space alone keeps it open without a message. */
     property var check: () => ""
     property string problem
 
@@ -62,7 +64,7 @@ Popup {
         }
         Text {
             width: parent.width
-            visible: text.length > 0
+            visible: text.trim().length > 0
             text: dialog.problem
             textFormat: Text.PlainText
             color: Look.states[7]
@@ -75,7 +77,7 @@ Popup {
             spacing: 8
             // macOS puts the main button last, Windows first.
             layoutDirection: Look.name === "fluent" ? Qt.RightToLeft : Qt.LeftToRight
-            LookButton { text: qsTr("Cancel"); focus: true; onClicked: dialog.close() }
+            LookButton { visible: !!dialog.refuse; text: dialog.refuse; focus: visible; onClicked: dialog.close() }
             LookButton { objectName: "accept"; text: dialog.accept; main: true; enabled: dialog.ready; onClicked: dialog.accept_() }
         }
     }

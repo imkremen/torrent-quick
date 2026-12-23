@@ -14,19 +14,142 @@ ApplicationWindow {
     property bool backdrop: false
     /** There is an icon beside the clock to bring a hidden window back with. */
     property bool canHide: false
+    /** It came with the computer, so nobody waits for a window. */
+    property bool hidden: false
+    required property Desktop desktop
+    /** Is there a place for icons beside the clock at all? */
+    property bool trayThere: false
     /** The program ends, so closing must not hide. */
     property bool leaving: false
+
+    /** torrents, feeds or search */
+    property string view: "torrents"
+    function tell(what: string) { problem.texts = problem.texts.concat([what]) }
+    /** From feeds and searches. */
+    function takeFrom(sources: var, ask: bool) {
+        if (ask)
+            take(sources)
+        else
+            sources.forEach(one => engine.add(one))
+    }
 
     function askToAdd() { adding.open() }
     function askForFiles() { files.open() }
     function askForSettings() { settings.open() }
 
+    /** New torrents, from wherever: asks how to add them, unless somebody does not want to be asked. */
+    function take(sources: var) {
+        const all = Array.from(sources).map(one => String(one).trim()).filter(one => one)
+        if (all.length === 0)
+            return
+        if (engine.locked) {
+            held = held.concat(all)
+            return
+        }
+        // The command line puts its options among them.
+        const options = {}
+        const wanted = all.filter(one => {
+            if (!one.startsWith("@options:"))
+                return true
+            Object.assign(options, JSON.parse(one.slice(9)))
+            return false
+        })
+        const asks = options.ask ?? memory.value("askOptions", true)
+        delete options.ask
+        if (asks)
+            fresh.ask(wanted, options)
+        else
+            wanted.forEach(one => engine.add(one, options))
+    }
+    /** Came while the window was locked. */
+    property var held: []
+    Connections {
+        target: window.engine
+        function onLockedChanged() {
+            if (!window.engine.locked) {
+                window.take(window.held)
+                window.held = []
+            }
+        }
+        function onAllDone(action) {
+            if (window.memory.value("askDone", true)) {
+                window.show()
+                window.raise()
+                finishing.ask(action)
+            } else {
+                window.finishWith(action)
+            }
+        }
+        function onAlreadyHere(name) { question.ask("", qsTr("“%1” is here already. Add the trackers of the new source to it?").arg(name), qsTr("Add trackers"), () => window.engine.mergeTrackers()) }
+        function onMoreInside(id, name, count) { question.ask("", qsTr("“%1” holds %2 torrent file(s). Add them too?").arg(name).arg(count), qsTr("Add"), () => window.engine.addInside(id)) }
+    }
+    function finishWith(action: string) {
+        engine.finishWith(action)
+        if (action === "exit")
+            quit()
+    }
+    function lockNow() {
+        if (!engine.hasPassword()) {
+            password.open()
+            return
+        }
+        engine.lock()
+        if (canHide)
+            hide()
+    }
+
+    /** What is set for the window itself; bindings follow it. */
+    function kept(name: string, usual: var): var {
+        return memory.revision >= 0 ? memory.value(name, usual) : usual
+    }
+    /** A question with a yes. "never" is the setting that keeps it from being asked again. */
+    function askFirst(setting: string, title: string, accept: string, does: var) {
+        if (setting && !memory.value(setting, true))
+            does()
+        else
+            question.ask(setting, title, accept, does)
+    }
+    function removeSelected() {
+        if (memory.value("askRemove", true))
+            sure.open()
+        else
+            engine.removeSelected(false)
+    }
+    function doubleClicked() {
+        const finished = [1, 2].includes(engine.selection.currentRow >= 0 ? engine.torrents.stateOf(engine.selection.currentRow) : -1)
+        const action = finished ? memory.value("clickFinished", 2) : memory.value("clickUnfinished", 0)
+        if (action === 0)
+            engine.torrents.stateOf(engine.selection.currentRow) === 3 || engine.torrents.stateOf(engine.selection.currentRow) === 2 ? engine.startSelected() : engine.stopSelected()
+        else if (action === 1)
+            engine.openContent()
+        else if (action === 2)
+            engine.openFolder()
+        else if (action === 3)
+            limiting.open()
+    }
+    /** Ends the program, whatever closing the window means. */
+    function quit() {
+        remember()
+        leaving = true
+        Qt.quit()
+    }
+    function askToQuit() {
+        const active = engine.counts[6] ?? 0
+        if (active > 0 && memory.value("askQuit", true)) {
+            show()
+            raise()
+            question.ask("askQuit", qsTr("End now? %1 torrent(s) are active.").arg(active), qsTr("End"), quit)
+        } else {
+            quit()
+        }
+    }
+
     /** Keeps how the window looks for the next start. */
     function remember() {
         memory.setValue("table", table.layout())
         if (details.visible)
-            details.heights = Object.assign({}, details.heights, { [details.showFiles ? "files" : "about"]: Math.round(details.height) })
-        memory.setValue("details", { files: details.showFiles, heights: details.heights })
+            details.heights = Object.assign({}, details.heights, { [details.page === "about" ? "about" : "files"]: Math.round(details.height) })
+        memory.setValue("details", { page: details.page, heights: details.heights })
         if (visibility === Window.Windowed)
             memory.setValue("place", { x: x, y: y, width: width, height: height, maximized: false })
         else if (visibility === Window.Maximized)
@@ -37,7 +160,7 @@ ApplicationWindow {
         const kept = memory.value("details")
         if (kept?.heights?.about > 0 && kept.heights.files > 0) {
             details.heights = kept.heights
-            details.showFiles = kept.files
+            details.page = kept.page ?? (kept.files ? "files" : "about")
         }
         const place = memory.value("place")
         if (place?.width >= minimumWidth && place.height >= minimumHeight) {
@@ -49,7 +172,12 @@ ApplicationWindow {
                 y = place.y
             }
         }
-        if (place?.maximized)
+        const startAs = memory.value("startAs", 0)
+        if ((startAs === 2 || hidden) && memory.value("tray", true) && trayThere)
+            return // the icon brings it back
+        if (startAs === 1)
+            showMinimized()
+        else if (place?.maximized)
             showMaximized()
         else
             show()
@@ -63,9 +191,13 @@ ApplicationWindow {
             close.accepted = false
             hide()
         } else {
-            leaving = true
-            Qt.quit()
+            close.accepted = false
+            askToQuit()
         }
+    }
+    onVisibilityChanged: {
+        if (visibility === Window.Minimized && canHide && !leaving && memory.value("minimizeToTray", false))
+            hide()
     }
 
     width: 1180
@@ -73,12 +205,14 @@ ApplicationWindow {
     minimumWidth: 640
     minimumHeight: 400
     visible: false // until it stands where it stood
-    title: qsTr("Torrents")
+    title: kept("titleSpeed", false) ? qsTr("↓ %1  ↑ %2 – Torrents").arg(engine.down).arg(engine.up) : qsTr("Torrents")
     color: backdrop && Look.name === "fluent" ? "transparent" : Look.window
+
+    Binding { target: window.engine.torrents; property: "hideZero"; value: window.kept("hideZero", 0) }
 
     Component.onCompleted: {
         Look.wantedName = look
-        Look.wantedScheme = scheme
+        Look.wantedScheme = Qt.binding(() => scheme || kept("scheme", ""))
         restore()
         table.forceActiveFocus()
     }
@@ -87,10 +221,14 @@ ApplicationWindow {
     Shortcut { sequences: [StandardKey.Open]; enabled: window.engine.ready; onActivated: files.open() }
     Shortcut { sequences: ["Ctrl+Shift+O", StandardKey.New]; enabled: window.engine.ready; onActivated: adding.open() }
     Shortcut { sequence: "Ctrl+Shift+P"; onActivated: window.engine.paused = !window.engine.paused }
-    Shortcut { sequences: [StandardKey.Quit, "Ctrl+Q"]; onActivated: { window.leaving = true; window.close(); Qt.quit() } }
+    Shortcut { sequences: [StandardKey.Quit, "Ctrl+Q"]; onActivated: window.askToQuit() }
+    Shortcut { sequence: "Alt+1"; onActivated: window.view = "torrents" }
+    Shortcut { sequence: "Alt+2"; enabled: window.engine.ready && window.kept("showFeeds", true); onActivated: window.view = "feeds" }
+    Shortcut { sequence: "Alt+3"; enabled: window.engine.ready && window.kept("showSearch", true); onActivated: window.view = "search" }
+    Shortcut { sequence: "Ctrl+L"; onActivated: window.lockNow() }
     Shortcut { sequence: "F2"; enabled: table.activeFocus && window.engine.selection.count === 1; onActivated: actions.asked("rename") }
     Shortcut { sequences: [StandardKey.Preferences, "Ctrl+,"]; enabled: window.engine.ready; onActivated: settings.open() }
-    Shortcut { sequences: [StandardKey.Delete]; enabled: table.activeFocus && window.engine.selection.count > 0; onActivated: sure.open() }
+    Shortcut { sequences: [StandardKey.Delete]; enabled: table.activeFocus && window.engine.selection.count > 0; onActivated: window.removeSelected() }
 
     RowLayout {
         id: tools
@@ -98,31 +236,108 @@ ApplicationWindow {
         spacing: 2
 
         ToolAction { glyph: "list-add"; text: qsTr("Add"); enabled: window.engine.ready; onClicked: adding.open() }
-        ToolAction { glyph: "list-remove"; text: qsTr("Remove"); enabled: window.engine.selection.count > 0; onClicked: sure.open() }
-        Rectangle { implicitWidth: 1; implicitHeight: 20; color: Look.line; Layout.leftMargin: 6; Layout.rightMargin: 6 }
-        ToolAction { glyph: "torrent-start"; text: qsTr("Start"); enabled: window.engine.selection.count > 0; onClicked: window.engine.startSelected() }
-        ToolAction { glyph: "torrent-stop"; text: qsTr("Stop"); enabled: window.engine.selection.count > 0; onClicked: window.engine.stopSelected() }
+        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "list-remove"; text: qsTr("Remove"); enabled: window.view === "torrents" && window.engine.selection.count > 0; onClicked: window.removeSelected() }
+        Rectangle { opacity: window.view === "torrents" ? 1 : 0; implicitWidth: 1; implicitHeight: 20; color: Look.line; Layout.leftMargin: 6; Layout.rightMargin: 6 }
+        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-start"; text: qsTr("Start"); enabled: window.view === "torrents" && window.engine.selection.count > 0; onClicked: window.engine.startSelected() }
+        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-stop"; text: qsTr("Stop"); enabled: window.view === "torrents" && window.engine.selection.count > 0; onClicked: window.engine.stopSelected() }
+        Item { Layout.fillWidth: true }
+        component ViewTab: AbstractButton {
+            id: tab
+            required property string name
+            property int count: 0
+            implicitWidth: label.implicitWidth + 26
+            implicitHeight: Look.control
+            enabled: window.engine.ready
+            focusPolicy: Qt.TabFocus
+            checked: window.view === name
+            Accessible.role: Accessible.PageTab
+            onClicked: window.view = name
+            background: Rectangle { radius: Look.buttonRadius; color: tab.checked ? Look.marked : tab.hovered ? Look.hover : "transparent"; border { width: tab.visualFocus ? 2 : 0; color: Look.accent } }
+            contentItem: Text { id: label; text: tab.text + (tab.count > 0 ? "  " + tab.count : ""); color: tab.checked ? Look.text : Look.dim; font.pixelSize: Look.textSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+        }
+        ViewTab { visible: window.kept("showFeeds", true) || window.kept("showSearch", true); name: "torrents"; objectName: "viewTorrents"; text: qsTr("Torrents") }
+        ViewTab { visible: window.kept("showFeeds", true); name: "feeds"; objectName: "viewFeeds"; text: qsTr("RSS"); count: window.engine.feeds?.unread ?? 0 }
+        ViewTab { visible: window.kept("showSearch", true); name: "search"; objectName: "viewSearch"; text: qsTr("Find") }
         Item { Layout.fillWidth: true }
         SearchBox {
             id: search
             objectName: "search"
             placeholderText: qsTr("Search")
-            onTextChanged: window.engine.torrents.search = text
+            enabled: window.view !== "search"
+            opacity: enabled ? 1 : 0 // keeps the tabs in their place
+            onTextChanged: {
+                if (window.view === "feeds")
+                    news.filter = text
+                else
+                    window.engine.torrents.search = text
+            }
         }
         ToolAction { glyph: "settings"; text: qsTr("Settings"); enabled: window.engine.ready; onClicked: settings.open(); Layout.leftMargin: 4 }
+        ToolAction { id: moreTool; objectName: "more"; glyph: "more"; text: qsTr("More"); onClicked: more.popup(this, width - more.width, height + 4) }
+    }
+
+    LookMenu {
+        id: more
+        objectName: "moreMenu"
+        LookMenuItem { text: qsTr("Make a torrent…"); enabled: window.engine.ready; onTriggered: making.open() }
+        LookMenuItem { text: qsTr("Watched folders…"); enabled: window.engine.ready; onTriggered: watching.open() }
+        LookSeparator {}
+        LookMenuItem { text: qsTr("Log…"); onTriggered: journal.open() }
+        LookMenuItem { text: qsTr("Statistics…"); enabled: window.engine.ready; onTriggered: statistics.open() }
+        LookSeparator {}
+        LookMenuItem { text: qsTr("Lock the window"); onTriggered: window.lockNow() }
+        LookMenuItem { text: qsTr("Password of the window…"); onTriggered: password.open() }
+        LookSeparator {}
+        LookMenuItem { text: qsTr("About the program…"); onTriggered: program.open() }
+        LookMenuItem { text: qsTr("End the program"); onTriggered: window.askToQuit() }
+    }
+
+    // Each view has a filter of its own.
+    onViewChanged: {
+        search.text = view === "feeds" ? news.filter : view === "torrents" ? engine.torrents.search : ""
+        if (view === "torrents")
+            table.forceActiveFocus()
+    }
+    FeedsView {
+        id: news
+        objectName: "feedsView"
+        engine: window.engine
+        memory: window.memory
+        visible: window.view === "feeds"
+        anchors { left: parent.left; right: parent.right; top: tools.bottom; bottom: status.top }
+        onWanted: (sources, ask) => window.takeFrom(sources, ask)
+        onFailed: what => window.tell(what)
+        onSure: (title, accept, does) => question.ask("", title, accept, does)
+    }
+    FindView {
+        id: finding
+        objectName: "findView"
+        engine: window.engine
+        memory: window.memory
+        visible: window.view === "search"
+        anchors { left: parent.left; right: parent.right; top: tools.bottom; bottom: status.top }
+        onWanted: (sources, ask) => window.takeFrom(sources, ask)
+        onFailed: what => window.tell(what)
+        onTold: what => window.tell(what)
     }
 
     Filters {
         id: filters
+        visible: window.view === "torrents" && shown
         objectName: "filters"
         engine: window.engine
         anchors { left: parent.left; top: tools.bottom; bottom: status.top; margins: 8 }
-        width: 190
-        onWanted: (what, name) => naming.ask(what, name, false)
+        width: shown ? 190 : 0
+        readonly property bool shown: window.kept("showFilters", true)
+        hideEmpty: window.kept("hideEmpty", false)
+        onWanted: (what, name) => what === "removeCategory" ? window.askFirst("askTagRemoval", qsTr("Remove the category “%1”? Its torrents stay.").arg(name), qsTr("Remove"), () => window.engine.removeCategory(name))
+            : what === "removeTag" ? window.askFirst("askTagRemoval", qsTr("Remove the tag “%1”? Its torrents stay.").arg(name), qsTr("Remove"), () => window.engine.removeTag(name))
+            : what === "tag" ? naming.ask(what, name, false) : grouping.ask(what === "editCategory" ? name : "", false, what === "subcategory" ? name : "")
     }
 
     Rectangle {
         id: card
+        visible: window.view === "torrents"
         anchors { left: filters.right; leftMargin: 8; right: parent.right; top: tools.bottom; topMargin: 8; bottom: status.top }
         color: Look.line
         topLeftRadius: Look.mac ? 0 : Look.radius + 4
@@ -138,14 +353,17 @@ ApplicationWindow {
                 engine: window.engine
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 120
+                stripes: window.kept("stripes", true)
+                colourful: window.kept("stateColours", true)
                 onMenuWanted: actions.popup()
+                onDoubleClicked: window.doubleClicked()
             }
             Details {
                 id: details
                 objectName: "details"
                 engine: window.engine
                 visible: window.engine.selection.count > 0
-                SplitView.preferredHeight: showFiles ? heights.files : heights.about
+                SplitView.preferredHeight: page === "about" ? heights.about : heights.files
                 SplitView.minimumHeight: 80
             }
         }
@@ -167,6 +385,16 @@ ApplicationWindow {
         Row {
             anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
             spacing: 6
+            component Fact: Text { anchors.verticalCenter: parent?.verticalCenter; rightPadding: 10; color: Look.dim; font.pixelSize: Look.textSize - 1; textFormat: Text.PlainText }
+            Fact {
+                objectName: "connection"
+                readonly property var now: window.engine.down, window.engine.connection()
+                visible: window.engine.ready
+                text: [now.state === 0 ? qsTr("Not connected") : now.state === 1 ? qsTr("Not reachable from outside") : "", now.nodes >= 0 ? qsTr("DHT: %1").arg(now.nodes) : ""].filter(one => one).join("  ·  ")
+            }
+            // Read again with every update, as the speeds are.
+            Fact { visible: window.kept("ownAddress", false) && !!text; text: window.engine.down, window.engine.ownAddress() }
+            Fact { visible: window.kept("freeSpace", false) && !!free; readonly property string free: window.engine.down, window.engine.freeSpace(); text: qsTr("%1 free").arg(free) }
             ToolAction {
                 objectName: "slow"
                 anchors.verticalCenter: parent.verticalCenter
@@ -191,11 +419,17 @@ ApplicationWindow {
         engine: window.engine
         onAsked: what => {
             if (what === "remove")
-                sure.open()
+                window.removeSelected()
+            else if (what === "recheck")
+                window.askFirst("askRecheck", qsTr("Check the files of %1 torrent(s) again?").arg(window.engine.selection.count), qsTr("Check"), () => window.engine.act(Engine.Recheck))
             else if (what === "move")
                 moving.open()
             else if (what === "export")
                 exporting.open()
+            else if (what === "limits")
+                limiting.open()
+            else if (what === "category")
+                grouping.ask("", true, "")
             else
                 naming.ask(what, what === "rename" ? window.engine.torrents.text(window.engine.selection.currentRow, 0) : "", true)
         }
@@ -210,12 +444,12 @@ ApplicationWindow {
     FolderDialog {
         id: moving
         title: qsTr("Move the files to")
-        onAccepted: window.engine.moveTo(window.engine.localPath(selectedFolder))
+        onAccepted: window.engine.moveTo(Paths.local(selectedFolder))
     }
     FolderDialog {
         id: exporting
         title: qsTr("Save torrent files in")
-        onAccepted: window.engine.exportTo(window.engine.localPath(selectedFolder))
+        onAccepted: window.engine.exportTo(Paths.local(selectedFolder))
     }
 
     LookDialog {
@@ -224,44 +458,34 @@ ApplicationWindow {
         title: qsTr("Add torrents")
         accept: qsTr("Add")
         ready: source.text.trim().length > 0
-        onOpened: source.forceActiveFocus()
+        onOpened: source.start()
         onClosed: table.forceActiveFocus()
         onAccepted: {
             // A link to a line, so several can be pasted at once.
-            for (const one of source.text.split("\n"))
-                window.engine.add(one, choosing.checked)
-            source.clear()
+            window.take(source.text.split("\n"))
+            source.text = ""
         }
 
-        ScrollView {
+        LookArea {
+            id: source
+            objectName: "source"
             width: parent.width
             height: 84
-            TextArea {
-                id: source
-                objectName: "source"
-                placeholderText: qsTr("Magnet links or addresses, one on a line")
-                placeholderTextColor: Look.dim
-                color: Look.text
-                selectionColor: Look.accent
-                selectedTextColor: Look.accentInk
-                font.pixelSize: Look.textSize
-                wrapMode: TextEdit.WrapAnywhere
-                textFormat: TextEdit.PlainText
-                KeyNavigation.priority: KeyNavigation.BeforeItem
-                KeyNavigation.tab: choosing
-                Keys.onReturnPressed: event => {
-                    if (event.modifiers & Qt.ShiftModifier || !adding.ready)
-                        event.accepted = false
-                    else
-                        adding.accept_()
-                }
-                background: Rectangle { radius: Look.radius; color: Look.field; border.width: source.activeFocus ? 2 : 1; border.color: source.activeFocus ? Look.accent : Look.outline }
+            placeholderText: qsTr("Magnet links, hashes or addresses, one on a line")
+            area.KeyNavigation.tab: choosing
+            area.Keys.onReturnPressed: event => {
+                if (event.modifiers & Qt.ShiftModifier || !adding.ready)
+                    event.accepted = false
+                else
+                    adding.accept_()
             }
         }
         LookCheck {
             id: choosing
             objectName: "choosing"
-            text: qsTr("Choose what to download before it starts")
+            text: qsTr("Ask for folder, files and more before adding")
+            checked: window.memory.value("askOptions", true)
+            onToggled: window.memory.setValue("askOptions", checked)
         }
         LookButton {
             id: choose
@@ -275,24 +499,48 @@ ApplicationWindow {
         objectName: "settings"
         engine: window.engine
         memory: window.memory
+        desktop: window.desktop
         onClosed: table.forceActiveFocus()
     }
 
-    Connections {
-        target: window.engine
-        function onChooseFiles() {
-            details.showFiles = true
-            table.show(window.engine.selection.currentRow)
-        }
+    AddWindow {
+        id: fresh
+        objectName: "addWindow"
+        engine: window.engine
+        memory: window.memory
+        onFailed: what => problem.texts = problem.texts.concat([what])
+        onClosed: table.forceActiveFocus()
     }
+    LimitsWindow { id: limiting; objectName: "limitsWindow"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    CategoryDialog { id: grouping; objectName: "categoryDialog"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    MakeWindow { id: making; objectName: "makeWindow"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    Journal { id: journal; objectName: "journal"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    Statistics { id: statistics; objectName: "statistics"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    Program { id: program; objectName: "program"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    Finishing { id: finishing; objectName: "finishing"; onAgreed: action => window.finishWith(action) }
+    Lock { engine: window.engine; onWantsToQuit: window.askToQuit() }
+    LookDialog {
+        id: password
+        objectName: "password"
+        title: qsTr("Password of the window")
+        accept: first.text ? qsTr("Save") : qsTr("Remove the password")
+        ready: first.text === again.text && (!!first.text || window.engine.hasPassword())
+        onAboutToShow: first.text = again.text = ""
+        onOpened: first.field.forceActiveFocus()
+        onAccepted: { window.engine.setPassword(first.text); first.text = again.text = "" }
+        Text { width: parent.width; wrapMode: Text.Wrap; color: Look.dim; font.pixelSize: Look.textSize - 1; text: qsTr("It keeps others from this window only. Files and settings are not hidden by it.") }
+        NameLine { id: first; name: qsTr("New password"); field.objectName: "newPassword"; field.echoMode: TextInput.Password }
+        NameLine { id: again; name: qsTr("Once more"); field.objectName: "newPasswordAgain"; field.echoMode: TextInput.Password }
+    }
+    WatchWindow { id: watching; objectName: "watchWindow"; engine: window.engine; onClosed: table.forceActiveFocus() }
 
     FileDialog {
         id: files
         fileMode: FileDialog.OpenFiles
         nameFilters: [qsTr("Torrent files (*.torrent)"), qsTr("All files (*)")]
         onAccepted: {
-            window.engine.addFiles(selectedFiles, choosing.checked)
             adding.close()
+            window.take(selectedFiles.map(one => Paths.local(one)))
         }
     }
 
@@ -301,10 +549,7 @@ ApplicationWindow {
         anchors.fill: parent
         onEntered: drag => drag.accepted = window.engine.ready && (drag.hasUrls || drag.hasText)
         onDropped: drop => {
-            if (drop.hasUrls)
-                window.engine.addFiles(drop.urls)
-            else
-                window.engine.add(drop.text)
+            window.take(drop.hasUrls ? drop.urls.map(one => String(one).startsWith("file:") ? Paths.local(one) : one) : drop.text.split("\n"))
         }
         Rectangle {
             anchors { fill: parent; margins: 6 }
@@ -329,6 +574,29 @@ ApplicationWindow {
             objectName: "withFiles"
             text: qsTr("Delete the downloaded files too")
         }
+    }
+
+    LookDialog {
+        id: question
+        objectName: "question"
+        property string setting
+        property var does: () => {}
+
+        function ask(kept: string, what: string, yes: string, action: var) {
+            setting = kept
+            title = what
+            accept = yes
+            does = action
+            never.checked = false
+            open()
+        }
+        onClosed: table.forceActiveFocus()
+        onAccepted: {
+            if (never.checked)
+                window.memory.setValue(setting, false)
+            does()
+        }
+        LookCheck { id: never; visible: !!question.setting; text: qsTr("Do not ask again") }
     }
 
     // Problems, one after the other, until they are closed.

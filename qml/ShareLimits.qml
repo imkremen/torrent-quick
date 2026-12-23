@@ -1,0 +1,79 @@
+import QtQuick
+
+/** Until when to seed, and what to do then. The numbers are the ones of the engine: -2 as usual, -1 without an end. */
+Column {
+    id: root
+
+    /** There is something above that says what is usual. */
+    property bool usual: true
+    property var value: ({ ratio: -2, time: -2, idle: -2, mode: -1, action: -1 })
+    readonly property bool sound: ratio.sound && time.sound && idle.sound
+
+    /** Set it by this, so that the fields follow. */
+    function put(limits: var) {
+        value = Object.assign({ ratio: usual ? -2 : -1, time: usual ? -2 : -1, idle: usual ? -2 : -1, mode: usual ? -1 : 0, action: usual ? -1 : 0 }, limits)
+        for (const one of [ratio, time, idle])
+            one.show(value[one.key])
+    }
+    function set(key: string, next: real) {
+        value = Object.assign({}, value, { [key]: next })
+    }
+
+    component Limit: Item {
+        id: limit
+        required property string key
+        required property string name
+        property string hint
+        property bool broken: false
+        readonly property bool sound: kind.value !== 0 || (amount.text.trim() !== "" && Number(amount.text.replace(",", ".")) >= 0 && (!broken ? Number.isInteger(Number(amount.text)) : true))
+
+        function show(number: real) {
+            kind.value = number >= 0 ? 0 : number
+            amount.text = number >= 0 ? (broken ? String(Math.round(number * 100) / 100).replace(".", Qt.locale().decimalPoint) : number) : ""
+        }
+
+        width: root.width
+        height: Look.control
+        Text { anchors.verticalCenter: parent.verticalCenter; width: 170; text: limit.name; color: Look.text; font.pixelSize: Look.textSize; elide: Text.ElideRight }
+        LookChoice {
+            id: kind
+            x: 178
+            width: 130
+            choices: (root.usual ? [{ value: -2, text: qsTr("As usual") }] : []).concat([{ value: -1, text: qsTr("Without an end") }, { value: 0, text: qsTr("Up to") }])
+            Accessible.name: limit.name
+            onChosen: value => {
+                root.set(limit.key, value)
+                if (value === 0)
+                    amount.forceActiveFocus()
+            }
+        }
+        LookField {
+            id: amount
+            anchors { left: kind.right; leftMargin: 8 }
+            width: 76
+            visible: kind.value === 0
+            horizontalAlignment: Text.AlignRight
+            Accessible.name: limit.name
+            onTextEdited: if (limit.sound) root.set(limit.key, Number(text.replace(",", ".")))
+        }
+        Text { anchors { left: amount.right; leftMargin: 8; right: parent.right; verticalCenter: parent.verticalCenter } visible: amount.visible; text: limit.hint; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+    }
+
+    Component.onCompleted: put(value)
+    spacing: 8
+    Limit { id: ratio; key: "ratio"; name: qsTr("Seed up to a ratio of"); broken: true }
+    Limit { id: time; key: "time"; name: qsTr("Seed for"); hint: qsTr("minutes") }
+    Limit { id: idle; key: "idle"; name: qsTr("Seed without anybody"); hint: qsTr("minutes") }
+    ChoiceLine {
+        name: qsTr("It is enough when")
+        choices: (root.usual ? [{ value: -1, text: qsTr("As usual") }] : []).concat([{ value: 0, text: qsTr("one of these is reached") }, { value: 1, text: qsTr("all of these are reached") }])
+        choice.value: root.value.mode
+        onChosen: value => root.set("mode", value)
+    }
+    ChoiceLine {
+        name: qsTr("Then")
+        choices: (root.usual ? [{ value: -1, text: qsTr("As usual") }] : []).concat([{ value: 0, text: qsTr("stop") }, { value: 1, text: qsTr("remove from the list") }, { value: 3, text: qsTr("remove with the files") }, { value: 2, text: qsTr("begin super seeding") }])
+        choice.value: root.value.action
+        onChosen: value => root.set("action", value)
+    }
+}

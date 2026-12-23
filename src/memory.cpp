@@ -30,5 +30,6 @@ void Memory::setValue(const QString &name, const QVariant &value)
         m_file->setValue(name, QString::fromUtf8(QJsonDocument(QJsonArray {QJsonValue::fromVariant(plain)}).toJson(QJsonDocument::Compact)));
     else
         m_values.insert(name, plain);
+    ++m_revision;
     emit changed(name);
 }

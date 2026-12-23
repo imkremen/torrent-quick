@@ -157,6 +157,25 @@ QList<int> FileModel::visible() const
     return rows;
 }
 
+bool FileModel::isFolder(const int row) const { return row >= 0 && row < count() && m_nodes.at(m_shown.at(row)).file < 0; }
+
+QString FileModel::pathOf(const int row) const
+{
+    if (row < 0 || row >= count())
+        return {};
+    int place = m_shown.at(row);
+    QString path = m_nodes.at(place).name;
+    for (int depth = m_nodes.at(place).depth; depth > 0; --place)
+    {
+        if (m_nodes.at(place).depth < depth)
+        {
+            path.prepend(m_nodes.at(place).name + u'/');
+            depth = m_nodes.at(place).depth;
+        }
+    }
+    return path;
+}
+
 void FileModel::fold(const int row, const bool open)
 {
     if (row < 0 || row >= count())
@@ -213,4 +232,16 @@ void FileModel::setPriority(const int row, const int priority)
 {
     if (const QList<int> files = filesUnder(row); !files.isEmpty())
         emit asked(files, priority);
+}
+
+void FileModel::setAll(const bool wanted)
+{
+    QList<int> files;
+    for (const Node &node : std::as_const(m_nodes))
+    {
+        if (node.file >= 0 && (!wanted || node.priority == Skip))
+            files.append(node.file);
+    }
+    if (!files.isEmpty())
+        emit asked(files, wanted ? Normal : Skip);
 }

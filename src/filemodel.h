@@ -43,9 +43,13 @@ public:
     /** In the order of the files; must be as many. */
     void setStates(const QList<TorrentFileState> &states);
 
+    /** With slashes between folders. */
+    Q_INVOKABLE QString pathOf(int row) const;
+    Q_INVOKABLE bool isFolder(int row) const;
     Q_INVOKABLE void fold(int row, bool open);
     /** Wants all under a row, or none of it when all was wanted. */
     Q_INVOKABLE void toggle(int row);
+    Q_INVOKABLE void setAll(bool wanted);
     Q_INVOKABLE void setPriority(int row, int priority);
 
 signals:
