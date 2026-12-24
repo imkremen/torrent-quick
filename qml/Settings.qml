@@ -142,7 +142,7 @@ LookDialog {
                     color: name.chosen ? Look.marked : name.hovered ? Look.hover : "transparent"
                     border { width: name.chosen && names.activeFocus && Look.keys ? 2 : 0; color: Look.accent }
                 }
-                contentItem: Text { textFormat: Text.PlainText; leftPadding: 10; text: name.text; color: Look.text; font { pixelSize: Look.textSize; weight: name.chosen ? Font.DemiBold : Font.Normal } verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                contentItem: Text { textFormat: Text.PlainText; leftPadding: 10; rightPadding: 10; horizontalAlignment: Text.AlignLeft; text: name.text; color: Look.text; font { pixelSize: Look.textSize; weight: name.chosen ? Font.DemiBold : Font.Normal } verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
             }
         }
         Rectangle { width: 1; height: parent.height; color: Look.line }
@@ -164,6 +164,7 @@ LookDialog {
                 required property var modelData
                 readonly property var before: settings.shown[index - 1]
                 readonly property string heading: (search.text.trim() ? modelData.page + " · " : "") + modelData.group
+                transform: Translate { x: Look.mirrored ? 14 : 0 } // the list itself puts all its lines at the left
                 width: ListView.view.width - 14
                 spacing: 6
                 bottomPadding: 8

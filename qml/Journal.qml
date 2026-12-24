@@ -30,7 +30,7 @@ LookDialog {
             id: which
             visible: root.kind === "messages"
             text: qsTr("Kinds…")
-            onClicked: menu.popup(which, 0, height)
+            onClicked: menu.popupUnder(which)
             LookMenu {
                 id: menu
                 Repeater {

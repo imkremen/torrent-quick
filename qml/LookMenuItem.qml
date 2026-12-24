@@ -13,8 +13,9 @@ MenuItem {
     implicitHeight: visible ? Look.row : 0
     activeFocusOnTab: visible || activeFocus // else the arrows stop at entries that are not there
     implicitWidth: Math.ceil(implicitContentWidth) + leftPadding + rightPadding
-    leftPadding: ticks ? 30 : 12
-    rightPadding: 12
+    readonly property int signs: ticks ? 30 : 12
+    leftPadding: Look.mirrored ? 12 : signs
+    rightPadding: Look.mirrored ? signs : 12
     font.pixelSize: Look.textSize
     Accessible.checkable: ticks
     Accessible.checked: tick === 2
@@ -25,20 +26,20 @@ MenuItem {
         font: item.font
         color: item.ink
         opacity: item.enabled ? 1 : 0.38
-        rightPadding: item.subMenu ? 20 : 0
+        leftPadding: Look.mirrored && item.subMenu ? 20 : 0
+        rightPadding: !Look.mirrored && item.subMenu ? 20 : 0
+        horizontalAlignment: Text.AlignLeft
         verticalAlignment: Text.AlignVCenter
         elide: Text.ElideRight
     }
     indicator: Glyph {
-        x: 8
-        anchors.verticalCenter: parent.verticalCenter
+        anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter }
         visible: item.tick > 0
         name: item.tick === 1 ? "partly" : "checked-completed"
         color: item.ink
     }
     arrow: Glyph {
-        x: item.width - width - 10
-        anchors.verticalCenter: parent.verticalCenter
+        anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
         visible: item.subMenu !== null
         size: 12
         name: "chevron-right"

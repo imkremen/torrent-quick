@@ -31,7 +31,7 @@ LookDialog {
         text: root.any ? qsTr("Found in %1").arg(root.there.folder) : qsTr("No qBittorrent was found in the usual place.")
     }
     LookCheck { id: torrents; objectName: "takeTorrents"; enabled: !!root.there.torrents; checked: enabled; text: (root.there.torrents ?? 0) >= 0 ? qsTr("Torrents: %1").arg(root.there.torrents ?? 0) : qsTr("Torrents") }
-    LookCheck { id: start; objectName: "takeStart"; x: 26; width: parent.width - 26; enabled: torrents.checked; text: qsTr("Start those that ran there; else all of them wait") }
+    LookCheck { id: start; objectName: "takeStart"; x: Look.mirrored ? 0 : 26; width: parent.width - 26; enabled: torrents.checked; text: qsTr("Start those that ran there; else all of them wait") }
     LookCheck { id: categories; enabled: !!root.there.categories; checked: enabled; text: qsTr("Categories: %1").arg(root.there.categories ?? 0) }
     LookCheck { id: feeds; enabled: !!root.there.feeds; checked: enabled; text: qsTr("Feeds: %1").arg(root.there.feeds ?? 0) }
     LookCheck { id: rules; enabled: !!root.there.rules; checked: enabled; text: qsTr("Rules for downloading: %1").arg(root.there.rules ?? 0) }

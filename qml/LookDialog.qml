@@ -52,12 +52,14 @@ Popup {
             textFormat: Text.PlainText
             width: parent.width
             text: dialog.title
+            horizontalAlignment: Text.AlignLeft
             color: Look.text
             wrapMode: Text.Wrap
             font { pixelSize: Look.textSize + 2; weight: Font.DemiBold }
         }
         // Small windows do not hold every dialog.
         Flickable {
+            x: Look.mirrored ? -14 : 0
             width: parent.width + 14
             height: Math.min(body.height, (dialog.Overlay.overlay?.height ?? 1000) - 190)
             contentWidth: width
@@ -71,6 +73,7 @@ Popup {
 
             Column {
                 id: body
+                anchors.left: parent.left
                 width: parent.width - 14
                 spacing: 10
             }
@@ -79,6 +82,7 @@ Popup {
             width: parent.width
             visible: text.trim().length > 0
             text: dialog.problem
+            horizontalAlignment: Text.AlignLeft
             textFormat: Text.PlainText
             color: Look.states[7]
             wrapMode: Text.WrapAtWordBoundaryOrAnywhere

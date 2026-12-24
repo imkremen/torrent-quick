@@ -62,7 +62,7 @@ class TestWindow final : public QObject
         std::ranges::sort(rows);
         return rows;
     }
-    QString name(const int row) const { return m_demo->list()->torrents()->index(row, 0).data().toString(); }
+    QString name(const int row) const { return m_demo->list()->torrents()->at(row).name; }
     /** Saves a picture into the folder of TORRENT_QUICK_SHOTS, to look at by eye. */
     void shot(const QString &name) const
     {
@@ -2300,6 +2300,77 @@ private slots:
         }
         nameless.removeDuplicates();
         QVERIFY2(nameless.isEmpty(), qPrintable(nameless.join(u'\n')));
+    }
+
+    void fromRightToLeft()
+    {
+        cleanup();
+        Languages::use(u"ar"_s);
+        const auto back = qScopeGuard([] { Languages::use(u"en"_s); });
+        init();
+        m_window->resize(1100, 700);
+        TorrentModel *torrents = m_demo->list()->torrents();
+        QObject *table = m_window->findChild<QObject *>(u"torrents"_s);
+        const auto rest = [this] { return m_table->property("contentWidth").toReal() - m_table->width() - m_table->property("contentX").toReal(); };
+        const auto fromRight = [this](const int x) { return title(int(m_header->width()) - x); };
+        const auto drag = [this](const QPoint from, const int by)
+        {
+            QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+            for (int step = 1; step <= 10; ++step)
+            {
+                QTest::mouseMove(m_window, from + QPoint(by * step / 10, 0));
+                QTest::qWait(10);
+            }
+            QTest::mouseRelease(m_window, Qt::LeftButton, {}, from + QPoint(by, 0));
+        };
+        const int last = int(torrents->columnOrder().size()) - 1;
+        QCOMPARE(torrents->columnOrder().last(), 0); // the names
+        QTRY_VERIFY(std::abs(rest()) < 1);
+        const int names = columnWidth(last);
+        QCOMPARE(names, 300);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, fromRight(names + 40));
+        QTRY_COMPARE(torrents->orderColumn(), 1);
+
+        // The edge between two titles belongs to the one at its right, and that grows to the left.
+        drag(fromRight(names - 3), -50);
+        QTRY_COMPARE(columnWidth(last), names + 50);
+        QTRY_VERIFY(std::abs(rest()) < 1);
+        QCOMPARE(torrents->orderColumn(), 1);
+        shot(u"right-to-left"_s);
+
+        // The sizes come before the names, and are kept so whichever way the window goes.
+        drag(fromRight(names + 50 + 40), 200);
+        QTRY_COMPARE(torrents->columnOrder().last(), 1);
+        QCOMPARE(torrents->orderColumn(), 1);
+        QVariant kept;
+        QMetaObject::invokeMethod(table, "layout", Q_RETURN_ARG(QVariant, kept));
+        const QVariantList order = (kept.typeId() == qMetaTypeId<QJSValue>() ? kept.value<QJSValue>().toVariant() : kept).toMap()[u"order"_s].toList();
+        QCOMPARE(order.value(0).toInt(), 1);
+        QCOMPARE(order.value(1).toInt(), 0);
+        QMetaObject::invokeMethod(table, "setLayout", Q_ARG(QVariant, kept));
+        QCOMPARE(torrents->columnOrder().last(), 1);
+
+        // The arrow to the left goes on in the line.
+        m_header->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(m_window, Qt::Key_Home);
+        QTRY_COMPARE(m_header->property("at").toInt(), last);
+        QTest::keyClick(m_window, Qt::Key_Left);
+        QCOMPARE(m_header->property("at").toInt(), last - 1);
+        QTest::keyClick(m_window, Qt::Key_End);
+        QVERIFY(m_header->property("at").toInt() < last - 5);
+        QTRY_VERIFY(rest() > 10);
+        QTest::keyClick(m_window, Qt::Key_Home);
+        QCOMPARE(m_header->property("at").toInt(), last);
+        QTRY_VERIFY(std::abs(rest()) < 1);
+
+        // With room for more columns than there are, they still begin at the right.
+        for (int column = 2; column < 12; ++column)
+            QMetaObject::invokeMethod(table, "setHidden", Q_ARG(int, column), Q_ARG(bool, true));
+        QTRY_VERIFY(m_table->property("contentX").toReal() < -10);
+        QTRY_VERIFY(std::abs(rest()) < 1);
+        shot(u"right-to-left-few"_s);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, fromRight(200));
+        QTRY_COMPARE(torrents->orderColumn(), 0);
     }
 
     void columnsAreHiddenByTheirMenu()

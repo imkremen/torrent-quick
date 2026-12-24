@@ -126,8 +126,8 @@ LookDialog {
                     border { width: ListView.isCurrentItem && list.activeFocus && Look.keys ? 2 : 0; color: Look.accent }
                     HoverHandler { id: over }
                     TapHandler { onTapped: root.choose(line.one.name) }
-                    LookCheck { id: on; x: 8; anchors.verticalCenter: parent.verticalCenter; checked: line.one?.on ?? false; Accessible.name: line.one?.name ?? ""; focusPolicy: Qt.NoFocus; onToggled: list.mark(line.one.name, checked) }
-                    Text { anchors { left: parent.left; leftMargin: 36; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: line.one?.name ?? ""; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize; elide: Text.ElideRight }
+                    LookCheck { id: on; anchors { left: parent.left; leftMargin: 8; verticalCenter: parent.verticalCenter } checked: line.one?.on ?? false; Accessible.name: line.one?.name ?? ""; focusPolicy: Qt.NoFocus; onToggled: list.mark(line.one.name, checked) }
+                    Text { anchors { left: parent.left; leftMargin: 36; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: line.one?.name ?? ""; textFormat: Text.PlainText; horizontalAlignment: Text.AlignLeft; color: Look.text; font.pixelSize: Look.textSize; elide: Text.ElideRight }
                 }
                 Text { textFormat: Text.PlainText; anchors.centerIn: parent; visible: list.count === 0; text: qsTr("No rules yet"); color: Look.dim; font.pixelSize: Look.textSize }
             }
@@ -137,7 +137,7 @@ LookDialog {
                 spacing: 2
                 ToolAction { objectName: "newRule"; glyph: "list-add"; text: qsTr("New rule"); onClicked: naming.ask("", qsTr("New rule"), name => root.rules.some(one => one.name === name) ? qsTr("There is a rule of this name already") : root.feeds.setRule({ name: name, on: true })) }
                 ToolAction { id: away; glyph: "list-remove"; text: qsTr("Remove"); enabled: !!root.rule; onClicked: root.sure(qsTr("Remove the rule “%1”?").arg(root.name), qsTr("Remove"), () => { root.feeds.removeRule(root.name); root.refresh(); root.name = root.rules[0]?.name ?? ""; root.refresh(); root.fill() }) }
-                ToolAction { id: moreTool; glyph: "more"; text: qsTr("More"); onClicked: more.popup(moreTool, 0, height) }
+                ToolAction { id: moreTool; glyph: "more"; text: qsTr("More"); onClicked: more.popupUnder(moreTool) }
             }
         }
         Rectangle { width: 1; height: parent.height; color: Look.line }
@@ -153,6 +153,7 @@ LookDialog {
             ScrollBar.vertical: Bar {}
             Column {
                 id: form
+                anchors.left: parent.left
                 width: page.width - 14
                 spacing: 8
                 enabled: !!root.rule
@@ -185,7 +186,7 @@ LookDialog {
                 Heading { text: qsTr("What it would take now: %1").arg(root.matches.length) }
                 Repeater {
                     model: root.matches.slice(0, 50)
-                    Text { required property var modelData; width: form.width; text: modelData.title + "  –  " + modelData.feed; textFormat: Text.PlainText; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideMiddle }
+                    Text { required property var modelData; width: form.width; text: modelData.title + "  –  " + modelData.feed; textFormat: Text.PlainText; color: Look.dim; font.pixelSize: Look.textSize - 1; horizontalAlignment: Text.AlignLeft; elide: Text.ElideMiddle }
                 }
                 Heading { text: qsTr("How to add them") }
                 AddOptions { id: options; engine: root.engine; usual: true; width: parent.width }

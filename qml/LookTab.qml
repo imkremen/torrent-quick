@@ -18,12 +18,10 @@ AbstractButton {
 
     focusPolicy: checked || activeFocus ? Qt.TabFocus : Qt.NoFocus
     Accessible.role: Accessible.PageTab
-    Keys.onLeftPressed: go((at, count) => (at - 1 + count) % count)
-    Keys.onRightPressed: go((at, count) => (at + 1) % count)
     Keys.onPressed: event => {
-        if (event.key !== Qt.Key_Home && event.key !== Qt.Key_End)
+        if (![Look.back, Look.forth, Qt.Key_Home, Qt.Key_End].includes(event.key))
             return
-        go((at, count) => event.key === Qt.Key_Home ? 0 : count - 1)
+        go((at, count) => ({ [Look.back]: (at - 1 + count) % count, [Look.forth]: (at + 1) % count, [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1 })[event.key])
         event.accepted = true
     }
 

@@ -76,6 +76,7 @@ LookDialog {
         height: Look.control
         ChoiceLine {
             id: pieceSize
+            anchors.left: parent.left
             width: parent.width - 170
             name: qsTr("Size of a piece")
             value: 0
@@ -102,7 +103,7 @@ LookDialog {
         height: 4
         radius: 2
         color: Look.tint(Look.text, 0.14)
-        Rectangle { width: parent.width * root.percent / 100; height: 4; radius: 2; color: Look.accent }
+        Rectangle { anchors.left: parent.left; width: parent.width * root.percent / 100; height: 4; radius: 2; color: Look.accent }
     }
     Text { width: parent.width; visible: root.made; text: qsTr("Made: %1").arg(root.made); textFormat: Text.PlainText; color: Look.states[0]; wrapMode: Text.WrapAnywhere; font.pixelSize: Look.textSize }
 }

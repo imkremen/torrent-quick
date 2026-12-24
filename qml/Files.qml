@@ -41,13 +41,13 @@ FocusScope {
                 menu.ask(row)
             else if (event.key === Qt.Key_Space)
                 root.files.toggle(row)
-            else if (event.key === Qt.Key_Right && folder && !open || (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && folder)
+            else if (event.key === Look.forth && folder && !open || (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && folder)
                 root.files.fold(row, !open)
-            else if (event.key === Qt.Key_Right && folder)
+            else if (event.key === Look.forth && folder)
                 currentIndex = row + 1
-            else if (event.key === Qt.Key_Left && open)
+            else if (event.key === Look.back && open)
                 root.files.fold(row, false)
-            else if (event.key === Qt.Key_Left && root.files.parentOf(row) >= 0)
+            else if (event.key === Look.back && root.files.parentOf(row) >= 0)
                 currentIndex = root.files.parentOf(row)
             else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !root.fresh)
                 root.engine.list.openFile(row)
@@ -104,17 +104,16 @@ FocusScope {
 
             Item {
                 id: arrow
-                x: 12 + line.depth * 18
+                anchors { left: parent.left; leftMargin: 12 + line.depth * 18 }
                 width: 18
                 height: parent.height
                 visible: line.folder
-                Glyph { anchors.centerIn: parent; size: 12; name: "chevron"; color: Look.dim; rotation: line.open ? 0 : -90 }
+                Glyph { anchors.centerIn: parent; size: 12; name: "chevron"; color: Look.dim; rotation: line.open ? 0 : Look.mirrored ? 90 : -90 }
                 TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.files.fold(line.index, !line.open) }
             }
             Tick {
                 id: tick
-                x: arrow.x + 20
-                anchors.verticalCenter: parent.verticalCenter
+                anchors { left: arrow.left; leftMargin: 20; verticalCenter: parent.verticalCenter }
                 value: line.tick
                 TapHandler { gesturePolicy: TapHandler.ReleaseWithinBounds; onTapped: root.files.toggle(line.index) }
             }
@@ -132,6 +131,7 @@ FocusScope {
                 textFormat: Text.PlainText
                 color: line.tick ? Look.text : Look.dim
                 font.pixelSize: Look.textSize
+                horizontalAlignment: Text.AlignLeft
                 verticalAlignment: Text.AlignVCenter
                 elide: Text.ElideMiddle
             }
@@ -157,6 +157,7 @@ FocusScope {
                 radius: 2
                 color: Look.tint(Look.text, 0.14)
                 Rectangle {
+                    anchors.left: parent.left
                     width: Math.max(parent.width * line.progress, line.progress > 0 ? 4 : 0)
                     height: 4
                     radius: 2
@@ -190,6 +191,8 @@ FocusScope {
                 contentItem: Text {
                     textFormat: Text.PlainText
                     leftPadding: 8
+                    rightPadding: 8
+                    horizontalAlignment: Text.AlignLeft
                     text: priority.text
                     color: line.priority === FileModel.High || line.priority === FileModel.Highest ? Look.states[0] : line.priority === FileModel.Skip ? Look.dim : Look.text
                     font.pixelSize: Look.textSize - 1

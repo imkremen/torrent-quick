@@ -21,11 +21,16 @@ Menu {
             popup()
             return
         }
-        popup(item, Math.min(40, item.width / 2), item.height)
+        const inside = Math.min(40, item.width / 2)
+        popup(item, Look.mirrored ? item.width - inside - width : inside, item.height)
         for (let place = 0; place < count && currentIndex < 0; ++place) {
             if (itemAt(place)?.visible && itemAt(place).enabled && itemAt(place) instanceof MenuItem)
                 currentIndex = place
         }
+    }
+    /** Below what it belongs to, beginning where that begins. */
+    function popupUnder(item: Item) {
+        popup(item, Look.mirrored ? item.width - width : 0, item.height)
     }
     padding: 5
     margins: 8

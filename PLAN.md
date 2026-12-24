@@ -41,7 +41,7 @@ Beyond qBittorrent, from what people ask for most in its issues:
 
 Missing:
 
-- Languages of the window that qBittorrent has and `i18n` does not. Each needs one `i18n/torrent-quick_*.ts`; the texts are new, so those of qBittorrent do not fit.
+- Languages of the window that qBittorrent has and `i18n` does not; those from right to left turn the whole window round, as Arabic does. Each needs one `i18n/torrent-quick_*.ts`; the texts are new, so those of qBittorrent do not fit.
 - Installer for Windows. NSIS would do, which has to be downloaded first.
 - Signed programs for Windows and macOS: both need a certificate that costs money.
 - Choice of another icon for the tray, and speeds drawn into it

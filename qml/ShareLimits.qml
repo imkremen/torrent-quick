@@ -34,10 +34,10 @@ Column {
 
         width: root.width
         height: Math.max(Look.control, title.implicitHeight)
-        Text { id: title; textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; width: 170; text: limit.name; color: Look.text; font.pixelSize: Look.textSize; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
+        Text { id: title; textFormat: Text.PlainText; anchors { left: parent.left; verticalCenter: parent.verticalCenter } width: 170; text: limit.name; color: Look.text; font.pixelSize: Look.textSize; wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight }
         LookChoice {
             id: kind
-            x: 178
+            anchors { left: parent.left; leftMargin: 178 }
             width: 130
             choices: (root.usual ? [{ value: -2, text: qsTr("As usual") }] : []).concat([{ value: -1, text: qsTr("Without an end") }, { value: 0, text: qsTr("Up to") }])
             Accessible.name: limit.name

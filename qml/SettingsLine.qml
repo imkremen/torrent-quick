@@ -11,11 +11,12 @@ Item {
 
     width: parent?.width ?? 0
     /** There is no room beside the field for what the number means. */
-    readonly property bool narrow: !!hint && width - field.x - field.width - 10 < 170
+    readonly property bool narrow: !!hint && width - 178 - field.width - 10 < 170
     implicitHeight: Math.max(Look.control, title.implicitHeight) + (narrow ? note.height + 4 : 0)
 
     Text {
         id: title
+        anchors.left: parent.left
         textFormat: Text.PlainText
         height: Math.max(Look.control, implicitHeight)
         verticalAlignment: Text.AlignVCenter
@@ -29,7 +30,7 @@ Item {
     }
     LookField {
         id: field
-        x: 178
+        anchors { left: parent.left; leftMargin: 178 }
         y: (title.height - height) / 2
         width: 92
         horizontalAlignment: Text.AlignRight
@@ -39,10 +40,11 @@ Item {
     Text {
         textFormat: Text.PlainText
         id: note
-        x: line.narrow ? field.x : field.x + field.width + 10
+        readonly property real before: line.narrow ? 178 : 188 + field.width
+        anchors { left: parent.left; leftMargin: before }
         y: line.narrow ? title.height + 4 : (title.height - height) / 2
-        width: line.width - x
-        text: line.hint
+        width: line.width - before
+        text: Look.lineOf(line.hint)
         color: Look.dim
         font.pixelSize: Look.textSize - 1
         wrapMode: Text.Wrap

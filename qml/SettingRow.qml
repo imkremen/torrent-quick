@@ -43,9 +43,10 @@ Column {
     Text {
         textFormat: Text.PlainText
         visible: !!text && ["switch", "lines", "text", "secret", "folder", "file", "choice"].includes(row.setting.kind)
-        x: row.setting.kind === "switch" ? 28 : row.setting.kind === "lines" ? 0 : row.nameWidth + 8
-        width: parent.width - x
-        text: row.hint
+        readonly property real before: row.setting.kind === "switch" ? 28 : row.setting.kind === "lines" ? 0 : row.nameWidth + 8
+        anchors { left: parent.left; leftMargin: before }
+        width: parent.width - before
+        text: Look.lineOf(row.hint)
         color: Look.dim
         font.pixelSize: Look.textSize - 1
         wrapMode: Text.Wrap
@@ -75,12 +76,12 @@ Column {
             readonly property bool counts: row.setting.kind === "number" || row.setting.kind === "real"
             readonly property bool chooses: row.setting.kind === "folder" || row.setting.kind === "file"
             implicitHeight: Math.max(Look.control, name.implicitHeight)
-            Name { id: name; anchors.verticalCenter: parent.verticalCenter }
+            Name { id: name; anchors { left: parent.left; verticalCenter: parent.verticalCenter } }
             LookField {
                 id: input
                 objectName: row.setting.key
                 anchors { left: parent.left; leftMargin: row.nameWidth + 8; verticalCenter: parent.verticalCenter }
-                width: parent.counts ? 104 : row.setting.kind === "time" ? 70 : parent.width - x - (parent.chooses ? choose.width + 8 : 0)
+                width: parent.counts ? 104 : row.setting.kind === "time" ? 70 : parent.width - row.nameWidth - 8 - (parent.chooses ? choose.width + 8 : 0)
                 // Not a binding, which would put right a number that is still being typed.
                 Component.onCompleted: text = row.textOf(row.value)
                 echoMode: row.setting.kind === "secret" ? TextInput.Password : TextInput.Normal
@@ -95,7 +96,7 @@ Column {
                 textFormat: Text.PlainText
                 visible: parent.counts || row.setting.kind === "time"
                 anchors { left: input.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter }
-                text: row.hint
+                text: Look.lineOf(row.hint)
                 color: Look.dim
                 font.pixelSize: Look.textSize - 1
                 wrapMode: Text.Wrap
@@ -117,7 +118,7 @@ Column {
         id: choice
         Item {
             implicitHeight: Math.max(Look.control, name.implicitHeight)
-            Name { id: name; anchors.verticalCenter: parent.verticalCenter }
+            Name { id: name; anchors { left: parent.left; verticalCenter: parent.verticalCenter } }
             LookChoice {
                 objectName: row.setting.key
                 anchors { left: parent.left; leftMargin: row.nameWidth + 8; right: parent.right; verticalCenter: parent.verticalCenter }
@@ -148,7 +149,7 @@ Column {
         id: action
         Item {
             implicitHeight: press.height
-            LookButton { id: press; x: Math.max(0, Math.min(row.nameWidth + 8, parent.width - width)); objectName: row.setting.key; text: row.setting.name; onClicked: row.acted(row.setting.key) }
+            LookButton { id: press; anchors { left: parent.left; leftMargin: Math.max(0, Math.min(row.nameWidth + 8, parent.width - width)) } objectName: row.setting.key; text: row.setting.name; onClicked: row.acted(row.setting.key) }
         }
     }
 }

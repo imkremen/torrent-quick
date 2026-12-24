@@ -40,13 +40,14 @@ Item {
         ScrollBar.vertical: Bar {}
         Column {
             id: entries
+            anchors.left: parent.left
             width: parent.width - 12
             spacing: 8
             LookButton {
                 width: parent.width
                 text: root.periods.find(one => one[0] === root.period)?.[1] ?? ""
                 Accessible.name: qsTr("Period: %1").arg(text)
-                onClicked: periods.popup(this, 0, height)
+                onClicked: periods.popupUnder(this)
                 Glyph { anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } size: 11; name: "chevron" }
             }
             Repeater {
@@ -55,7 +56,9 @@ Item {
                     required property int index
                     required property string modelData
                     width: entries.width
-                    rightPadding: 22 // for the colour
+                    // For the colour
+                    leftPadding: Look.mirrored ? 22 : 0
+                    rightPadding: Look.mirrored ? 0 : 22
                     text: modelData
                     checked: root.shown.includes(index)
                     onToggled: root.shown = checked ? root.shown.concat([index]) : root.shown.filter(one => one !== index)

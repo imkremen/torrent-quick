@@ -60,7 +60,8 @@ FocusScope {
 
     /** For other lines than before. */
     function toStart() {
-        list.contentX = 0
+        list.scrolled = 0
+        list.keep()
         list.positionViewAtBeginning()
     }
 
@@ -80,14 +81,15 @@ FocusScope {
         function go(to: int) {
             at = Math.max(0, Math.min(root.columns.length - 1, to))
             const left = root.widths.slice(0, at).reduce((sum, one) => sum + one, 0)
-            list.contentX = Math.max(0, Math.min(left, Math.max(list.contentX, left + root.widths[at] - list.width)))
+            list.scrolled = Math.max(0, Math.min(left, Math.max(list.scrolled, left + root.widths[at] - list.width)))
+            list.keep()
         }
         function order(column: int) {
             root.descending = root.by === column ? !root.descending : !!root.columns[column].numeric
             root.by = column
         }
         Keys.onPressed: event => {
-            const by = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1 })[event.key]
+            const by = ({ [Look.back]: -1, [Look.forth]: 1 })[event.key]
             if (by && event.modifiers & Qt.ShiftModifier)
                 root.ownWidths = Object.assign({}, root.ownWidths, { [root.columns[at].title]: Math.max(40, root.widths[at] + by * 16) })
             else if (by)
@@ -103,7 +105,7 @@ FocusScope {
             event.accepted = true
         }
         Row {
-            x: -list.contentX
+            x: Look.mirrored ? list.contentWidth - width - list.contentX : -list.contentX
             Repeater {
                 model: root.columns
                 AbstractButton {
@@ -120,8 +122,9 @@ FocusScope {
                     background: Rectangle { radius: Look.radius; color: title.hovered ? Look.hover : "transparent"; border { width: header.activeFocus && Look.keys && header.at === title.index ? 2 : 0; color: Look.accent } }
                     contentItem: Text {
                         textFormat: Text.PlainText
-                        leftPadding: 8
-                        rightPadding: title.ordered ? 18 : 8
+                        readonly property int beside: title.ordered ? 18 : 8
+                        leftPadding: Look.mirrored ? beside : 8
+                        rightPadding: Look.mirrored ? 8 : beside
                         text: title.text
                         color: title.ordered ? Look.text : Look.dim
                         font { pixelSize: Look.textSize - 1; weight: title.ordered ? Font.DemiBold : Font.Normal }
@@ -141,7 +144,7 @@ FocusScope {
                         preventStealing: true
                         function set(width: real) { root.ownWidths = Object.assign({}, root.ownWidths, { [title.modelData.title]: width }) }
                         onPressed: mouse => { from = mapToItem(header, mouse.x, 0).x; start = title.width }
-                        onPositionChanged: mouse => set(Math.max(40, start + mapToItem(header, mouse.x, 0).x - from))
+                        onPositionChanged: mouse => set(Math.max(40, start + (mapToItem(header, mouse.x, 0).x - from) * (Look.mirrored ? -1 : 1)))
                         onDoubleClicked: set(undefined)
                     }
                 }
@@ -156,6 +159,17 @@ FocusScope {
         model: Rows { count: root.ordered.length }
         contentWidth: Math.max(width, root.wholeWidth)
         flickableDirection: Flickable.HorizontalAndVerticalFlick
+        /** How far it is moved from the beginning of the lines, which is not where Flickable counts from when that is at the right. */
+        property real scrolled: 0
+        property bool keeping: false
+        function keep() {
+            keeping = true
+            contentX = Look.mirrored ? contentWidth - width - Math.max(0, Math.min(contentWidth - width, scrolled)) : scrolled
+            keeping = false
+        }
+        onContentXChanged: if (!keeping) scrolled = Look.mirrored ? contentWidth - width - contentX : contentX
+        onWidthChanged: if (Look.mirrored) keep()
+        onContentWidthChanged: if (Look.mirrored) keep()
         boundsBehavior: Flickable.StopAtBounds
         clip: true
         focus: true
@@ -184,6 +198,7 @@ FocusScope {
             }
             HoverHandler { id: hover }
             Row {
+                anchors.left: parent.left
                 Repeater {
                     model: root.columns
                     Text {
@@ -213,13 +228,13 @@ FocusScope {
             onPressed: mouse => {
                 root.forceActiveFocus()
                 list.forceActiveFocus()
-                const at = list.indexAt(1 + list.contentX, mouse.y + list.contentY)
+                const at = list.indexAt(list.width / 2 + list.contentX, mouse.y + list.contentY)
                 if (mouse.button === Qt.LeftButton || at < 0 || !root.chosen.includes(root.ordered[at].id))
                     root.choose(at, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier)
             }
             onClicked: mouse => { if (mouse.button === Qt.RightButton) root.menuWanted() }
             onDoubleClicked: mouse => {
-                const at = list.indexAt(1 + list.contentX, mouse.y + list.contentY)
+                const at = list.indexAt(list.width / 2 + list.contentX, mouse.y + list.contentY)
                 if (at >= 0)
                     root.opened(root.ordered[at].id)
             }

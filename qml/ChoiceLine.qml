@@ -18,7 +18,7 @@ Item {
 
     Text {
         textFormat: Text.PlainText
-        anchors.verticalCenter: parent.verticalCenter
+        anchors { left: parent.left; verticalCenter: parent.verticalCenter }
         width: line.nameWidth
         text: line.name
         color: Look.text

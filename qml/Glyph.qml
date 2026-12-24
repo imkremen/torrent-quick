@@ -9,4 +9,5 @@ ColorImage {
     source: name ? Qt.resolvedUrl("../icons/" + name + ".svg") : ""
     sourceSize: Qt.size(size, size)
     color: Look.text
+    mirror: Look.mirrored && name === "chevron-right"
 }

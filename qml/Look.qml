@@ -13,6 +13,15 @@ QtObject {
     readonly property bool dark: wantedScheme ? wantedScheme === "dark" : Application.styleHints.colorScheme === Qt.Dark
     readonly property bool mac: name === "mac"
 
+    /** Arabic, Hebrew and Persian go from right to left, and the whole window with them: what is said here of left and right is turned round then,
+        except the places given as numbers and the paddings, which have to look at this. */
+    readonly property bool mirrored: Application.layoutDirection === Qt.RightToLeft
+    /** A text that may begin with a Latin word, like a unit, still goes the way of the window. */
+    function lineOf(text: string): string { return mirrored && text ? "\u200f" + text : text }
+    /** The arrows towards the beginning and the end of a line. */
+    readonly property int back: mirrored ? Qt.Key_Right : Qt.Key_Left
+    readonly property int forth: mirrored ? Qt.Key_Left : Qt.Key_Right
+
     /** Windows and macOS let everyone choose an accent colour; there it is taken from the system. */
     readonly property bool systemAccent: !wantedName && (Qt.platform.os === "windows" || Qt.platform.os === "osx")
     readonly property SystemPalette system: SystemPalette {}

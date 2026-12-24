@@ -60,6 +60,7 @@ Item {
         textFormat: Text.PlainText
         color: Look.text
         font { pixelSize: Look.textSize + 2; weight: Font.DemiBold }
+        horizontalAlignment: Text.AlignLeft
         elide: Text.ElideRight
     }
     Rectangle {
@@ -70,6 +71,7 @@ Item {
         color: Look.tint(Look.text, 0.14)
 
         Rectangle {
+            anchors.left: parent.left
             width: parent.width * (details.torrent.progress ?? 0)
             height: 4
             radius: 2

@@ -28,6 +28,8 @@ namespace
     {
         if (code == u"ltg") // unknown to Qt, and written as Latvian
             return QLocale(QLocale::Latvian);
+        if (code == u"ar") // Qt takes the one of Egypt, with digits that no field here could read back
+            return QLocale(QLocale::Arabic, QLocale::UnitedArabEmirates);
         const qsizetype script = code.indexOf(u'@');
         return (script < 0) ? QLocale(code) : QLocale(code.first(script) + u"_Latn"_s);
     }
@@ -101,7 +103,8 @@ void Languages::use(const QString &code)
     }
     // Numbers and dates stay as the system writes them, when that speaks the same language.
     const QLocale locale = localeOf(wanted);
-    QLocale::setDefault(QLocale::system().language() == locale.language() ? QLocale::system() : locale);
+    const QLocale system = QLocale::system();
+    QLocale::setDefault(system.language() == locale.language() && system.zeroDigit() == u"0" ? system : locale);
     QGuiApplication::setLayoutDirection(locale.textDirection());
     // The last one is asked first.
     if (engine.load(place + u"/qbittorrent_"_s + wanted))

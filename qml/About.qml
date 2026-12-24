@@ -35,6 +35,7 @@ Flickable {
 
     Column {
         id: inside
+        anchors.left: parent.left
         width: root.width - 14
         spacing: 8
 
@@ -54,8 +55,8 @@ Flickable {
                     readonly property var modelData: root.torrent.fields?.[index] ?? ["", ""]
                     width: root.nameWidth + root.valueWidth + 18
                     spacing: 8
-                    Text { textFormat: Text.PlainText; width: root.nameWidth; text: fact.modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
-                    Text { width: root.valueWidth; text: fact.modelData[1]; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+                    Text { textFormat: Text.PlainText; width: root.nameWidth; text: fact.modelData[0]; horizontalAlignment: Text.AlignLeft; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+                    Text { width: root.valueWidth; text: fact.modelData[1]; horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
                 }
             }
         }
@@ -68,12 +69,13 @@ Flickable {
                 readonly property var modelData: root.torrent.wide?.[index] ?? ["", ""]
                 width: inside.width
                 spacing: 8
-                Text { textFormat: Text.PlainText; width: root.nameWidth; text: wideFact.modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+                Text { textFormat: Text.PlainText; width: root.nameWidth; text: wideFact.modelData[0]; horizontalAlignment: Text.AlignLeft; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
                 TextEdit {
                     objectName: "detail"
                     Accessible.name: wideFact.modelData[0]
                     width: parent.width - root.nameWidth - 8
                     text: wideFact.modelData[1]
+                    horizontalAlignment: TextEdit.AlignLeft
                     textFormat: TextEdit.PlainText
                     readOnly: true
                     selectByMouse: true

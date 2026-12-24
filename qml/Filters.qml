@@ -161,15 +161,14 @@ ListView {
                 width: 3
                 height: 16
                 radius: 1.5
-                anchors.verticalCenter: parent.verticalCenter
+                anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                 color: Look.accent
             }
         }
         contentItem: Item {
             Glyph {
                 id: glyph
-                x: 12
-                anchors.verticalCenter: parent.verticalCenter
+                anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                 visible: !item.heading
                 name: item.kind === "state" ? filters.glyphs[item.line.at] : ({ category: "directory", tag: "tag", tracker: item.line?.at > 0 && item.line.at < 4 ? "error" : "link" })[item.kind] ?? ""
                 color: Look.mac ? (Look.dark ? Qt.lighter(Look.accent, 1.6) : Look.accent) : Look.text
@@ -180,6 +179,7 @@ ListView {
                 textFormat: Text.PlainText
                 color: item.heading || (item.group && !item.name) ? Look.dim : Look.text
                 font { pixelSize: item.heading ? Look.textSize - 1 : Look.textSize; weight: item.heading ? Font.DemiBold : Font.Normal }
+                horizontalAlignment: Text.AlignLeft
                 elide: Text.ElideRight
             }
             Text {

@@ -23,7 +23,7 @@ AbstractButton {
     opacity: enabled ? 1 : 0.45
     text: choices[at]?.text ?? ""
     Accessible.role: Accessible.ComboBox
-    onClicked: { menu.popup(choice, 0, height); menu.currentIndex = at }
+    onClicked: { menu.popupUnder(choice); menu.currentIndex = at }
     Keys.onPressed: event => {
         const to = ({ [Qt.Key_Up]: at - 1, [Qt.Key_Down]: at + 1, [Qt.Key_Home]: 0, [Qt.Key_End]: choices.length - 1 })[event.key]
         if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter || (event.modifiers & Qt.AltModifier && event.key === Qt.Key_Down))
@@ -42,8 +42,9 @@ AbstractButton {
         border { width: marked ? 2 : 1; color: marked ? Look.accent : Look.outline }
     }
     contentItem: Text {
-        leftPadding: 10
-        rightPadding: 26
+        leftPadding: Look.mirrored ? 26 : 10
+        rightPadding: Look.mirrored ? 10 : 26
+        horizontalAlignment: Text.AlignLeft
         text: choice.text
         textFormat: Text.PlainText
         color: Look.text

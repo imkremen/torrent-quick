@@ -22,7 +22,9 @@ Item {
     LookField {
         id: field
         anchors { left: parent.left; right: choose.left; rightMargin: 8 }
-        rightPadding: line.recent.length > 0 ? 30 : 10
+        readonly property int beside: line.recent.length > 0 ? 30 : 10
+        leftPadding: Look.mirrored ? beside : 10
+        rightPadding: Look.mirrored ? 10 : beside
         spoken: line.name
         onTextEdited: line.edited()
     }
@@ -32,7 +34,7 @@ Item {
         scale: 0.8
         glyph: "chevron"
         text: qsTr("Earlier folders")
-        onClicked: earlier.popup(field, 0, field.height)
+        onClicked: earlier.popupUnder(field)
     }
     LookMenu {
         id: earlier

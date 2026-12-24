@@ -6,6 +6,9 @@ import QtQuick.Layouts
 ApplicationWindow {
     id: window
 
+    LayoutMirroring.enabled: Look.mirrored
+    LayoutMirroring.childrenInherit: true
+
     required property Engine engine
     required property Memory memory
     property string look
@@ -304,7 +307,7 @@ ApplicationWindow {
             }
         }
         ToolAction { glyph: "settings"; text: qsTr("Settings"); enabled: window.engine.ready; onClicked: settings.open(); Layout.leftMargin: 4 }
-        ToolAction { id: moreTool; objectName: "more"; glyph: "more"; text: qsTr("More"); onClicked: more.popup(this, width - more.width, height + 4) }
+        ToolAction { id: moreTool; objectName: "more"; glyph: "more"; text: qsTr("More"); onClicked: more.popup(this, Look.mirrored ? 0 : width - more.width, height + 4) }
     }
 
     LookMenu {
@@ -435,7 +438,7 @@ ApplicationWindow {
             id: facts
             anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
             spacing: 6
-            component Fact: Text { anchors.verticalCenter: parent?.verticalCenter; rightPadding: 10; color: Look.dim; font.pixelSize: Look.textSize - 1; textFormat: Text.PlainText }
+            component Fact: Text { anchors.verticalCenter: parent?.verticalCenter; leftPadding: Look.mirrored ? 10 : 0; rightPadding: Look.mirrored ? 0 : 10; color: Look.dim; font.pixelSize: Look.textSize - 1; textFormat: Text.PlainText }
             Fact {
                 objectName: "connection"
                 readonly property var now: window.engine.list.down, window.engine.connection()
@@ -679,11 +682,10 @@ ApplicationWindow {
             target: window.engine
             function onFailed(what) { problem.texts = problem.texts.concat([what]) }
         }
-        Glyph { x: 12; anchors.verticalCenter: parent.verticalCenter; name: "error"; color: Look.states[7] }
+        Glyph { anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter } name: "error"; color: Look.states[7] }
         Text {
             id: message
-            x: 36
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; leftMargin: 36; verticalCenter: parent.verticalCenter }
             width: Math.min(implicitWidth, problem.parent.width - 104)
             text: problem.texts[0] ?? ""
             textFormat: Text.PlainText

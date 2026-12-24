@@ -468,6 +468,15 @@ bool TorrentModel::isNumeric(const int column)
     return kindOf(column) == Kind::Number && column != Progress && column != Status && column != Private;
 }
 
+namespace
+{
+    /** Among words that go from right to left, a number and its Latin unit would change places. */
+    QString inOnePiece(const QString &text)
+    {
+        return QLocale().textDirection() == Qt::RightToLeft ? QChar(0x200e) + text : text;
+    }
+}
+
 QString TorrentModel::bytes(const qint64 count)
 {
     if (count < 1024)
@@ -478,7 +487,7 @@ QString TorrentModel::bytes(const qint64 count)
     qsizetype unit = 0;
     for (; value >= 1023.95 && unit < units.size() - 1; ++unit)
         value /= 1024;
-    return QLocale().toString(value, 'f', 1) + u' ' + units.at(unit);
+    return inOnePiece(QLocale().toString(value, 'f', 1) + u' ' + units.at(unit));
 }
 QString TorrentModel::percent(const double progress)
 {
@@ -494,8 +503,8 @@ QString TorrentModel::rate(const qint64 perSecond)
     const double kilo = double(perSecond) * 8 / 1000;
     const auto text = [](const double value) { return QLocale().toString(value, 'f', 1); };
     if (kilo < 999.95)
-        return tr("%1 kbit/s").arg(text(kilo));
-    return kilo < 999'950 ? tr("%1 Mbit/s").arg(text(kilo / 1000)) : tr("%1 Gbit/s").arg(text(kilo / 1'000'000));
+        return inOnePiece(tr("%1 kbit/s").arg(text(kilo)));
+    return inOnePiece(kilo < 999'950 ? tr("%1 Mbit/s").arg(text(kilo / 1000)) : tr("%1 Gbit/s").arg(text(kilo / 1'000'000)));
 }
 
 void TorrentModel::setBits(const bool bits)

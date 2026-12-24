@@ -79,8 +79,8 @@ LookDialog {
                                 required property var modelData
                                 width: group.width
                                 height: Math.max(what.height, which.height)
-                                Text { id: which; textFormat: Text.PlainText; width: parent.width * 0.42; wrapMode: Text.Wrap; text: line.modelData[0]; color: Look.text; font { pixelSize: Look.textSize; weight: Font.DemiBold } }
-                                Text { id: what; textFormat: Text.PlainText; x: parent.width * 0.45; width: parent.width * 0.55; wrapMode: Text.Wrap; text: line.modelData[1]; color: Look.text; font.pixelSize: Look.textSize }
+                                Text { id: which; textFormat: Text.PlainText; anchors.left: parent.left; horizontalAlignment: Text.AlignLeft; width: parent.width * 0.42; wrapMode: Text.Wrap; text: line.modelData[0]; color: Look.text; font { pixelSize: Look.textSize; weight: Font.DemiBold } }
+                                Text { id: what; textFormat: Text.PlainText; anchors.right: parent.right; width: parent.width * 0.55; wrapMode: Text.Wrap; text: line.modelData[1]; color: Look.text; font.pixelSize: Look.textSize }
                             }
                         }
                     }

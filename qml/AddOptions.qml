@@ -86,7 +86,7 @@ Column {
             id: tagButton
             anchors { left: parent.left; leftMargin: 178; right: parent.right }
             text: root.tags.join(", ") || qsTr("None")
-            onClicked: tagMenu.popup(tagButton, 0, height)
+            onClicked: tagMenu.popupUnder(tagButton)
         }
         LookMenu {
             id: tagMenu

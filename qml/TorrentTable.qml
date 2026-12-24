@@ -19,6 +19,7 @@ FocusScope {
     property var widths: usualWidths.slice() // by column, also of hidden ones
     readonly property int headerHeight: Look.row + 2
     property int moves: 0 // the view does not tell of the widths of its columns
+    property int resized: -1 // the column whose width is being dragged
 
     property bool stripes: true
     property bool colourful: true
@@ -31,16 +32,31 @@ FocusScope {
     signal doubleClicked
 
     // The view counts columns as they stand on the screen: that is a "place". What stands there, the model knows.
+    // It cannot begin at the right, so where that is wanted, the places are given to the columns the other way round.
     function placeOf(column: int): int {
         return torrents.columnOrder.indexOf(column)
+    }
+    function inOrder(order: var): var {
+        return Look.mirrored ? Array.from(order).reverse() : Array.from(order)
+    }
+    /** The view only guesses the width of columns it has not made yet, which is too little to keep the right end in its place. */
+    function measureAll() {
+        if (!Look.mirrored)
+            return
+        table.contentWidth = widths.reduce((sum, width, column) => sum + (hidden[column] ? 0 : width), 0)
+        table.leftMargin = Math.max(0, table.width - table.contentWidth) // few columns stand at the right too
+        table.keep()
     }
     function applyWidths() {
         torrents.hiddenColumns = hidden.reduce((all, one, column) => one ? all.concat([column]) : all, [])
         torrents.columnOrder.forEach((column, place) => table.setColumnWidth(place, hidden[column] ? 0 : widths[column]))
+        measureAll()
+        ++moves
     }
     function setWidth(column: int, width: real) {
         widths[column] = Math.max(40, width)
         table.setColumnWidth(placeOf(column), widths[column])
+        measureAll()
         ++moves
     }
     function setHidden(column: int, value: bool) {
@@ -81,13 +97,17 @@ FocusScope {
         return edge
     }
 
-    Component.onCompleted: applyWidths()
+    Component.onCompleted: {
+        if (Look.mirrored)
+            torrents.columnOrder = inOrder(usualWidths.map((width, column) => column))
+        applyWidths()
+    }
 
     /** What to keep until the next start. */
     function layout(): var {
         return {
             widths: widths, hidden: hidden,
-            order: Array.from(torrents.columnOrder), by: torrents.orderColumn, descending: torrents.descending
+            order: inOrder(torrents.columnOrder), by: torrents.orderColumn, descending: torrents.descending
         }
     }
     function setLayout(kept: var) {
@@ -99,7 +119,7 @@ FocusScope {
         widths = usualWidths.map((width, column) => column < known ? Math.max(40, kept.widths[column]) : width)
         hidden = usuallyHidden.map((value, column) => column < known ? !!kept.hidden[column] : value)
         const order = Array.from(kept.order ?? [])
-        torrents.columnOrder = order.concat(usualWidths.map((width, column) => column).slice(order.length))
+        torrents.columnOrder = inOrder(order.concat(usualWidths.map((width, column) => column).slice(order.length)))
         applyWidths()
         if (kept.by >= 0 && kept.by < count) {
             if (torrents.orderColumn !== kept.by)
@@ -150,13 +170,13 @@ FocusScope {
                 return
             at = to
             const [left, right] = [root.edgeOf(to) + table.contentX, root.edgeOf(to + 1) + table.contentX]
-            table.contentX = Math.max(0, Math.min(left, Math.max(table.contentX, right - table.width)))
+            table.contentX = Math.max(-table.leftMargin, Math.min(left, Math.max(table.contentX, right - table.width)))
         }
         Keys.onPressed: event => {
             const by = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1 })[event.key]
             const column = root.torrents.columnOrder[at]
             if (by && event.modifiers & Qt.ShiftModifier) {
-                root.setWidth(column, root.widths[column] + by * 16)
+                root.setWidth(column, root.widths[column] + (event.key === Look.forth ? 16 : -16))
             } else if (by && event.modifiers & Qt.ControlModifier) {
                 let to = at + by
                 while (to >= 0 && to < table.columns && root.hidden[root.torrents.columnOrder[to]])
@@ -168,7 +188,8 @@ FocusScope {
             } else if (by) {
                 go(at + by, by)
             } else if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-                go(event.key === Qt.Key_Home ? 0 : table.columns - 1, event.key === Qt.Key_Home ? 1 : -1)
+                const left = (event.key === Qt.Key_Home) !== Look.mirrored
+                go(left ? 0 : table.columns - 1, left ? 1 : -1)
             } else if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key)) {
                 root.torrents.orderBy(column)
             } else if (Look.menuKey(event)) {
@@ -217,9 +238,9 @@ FocusScope {
             }
             Rectangle {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
-                width: edge.active ? 2 : 1
+                width: root.resized === title.kind ? 2 : 1
                 height: 16
-                color: edge.active ? Look.accent : Look.line
+                color: root.resized === title.kind ? Look.accent : Look.line
             }
             HoverHandler { id: hover }
             DragHandler {
@@ -227,7 +248,6 @@ FocusScope {
                 xAxis.enabled: true
                 yAxis.enabled: false
                 dragThreshold: 8
-                enabled: !edge.active
                 onActiveChanged: {
                     if (active) {
                         header.from = root.placeOf(title.kind)
@@ -245,27 +265,36 @@ FocusScope {
             }
             TapHandler { onTapped: root.torrents.orderBy(title.kind) }
             TapHandler { acceptedButtons: Qt.RightButton; onTapped: columns.popup() }
-
-            // The right edge, for the width. A MouseArea keeps the press to itself, so the title does not order or move.
+        }
+    }
+    // The ends of the titles, for the width. They are not in the titles, because the view may give those to other columns while one is dragged.
+    // A MouseArea keeps the press to itself, so the title does not order or move.
+    Item {
+        anchors.fill: header
+        clip: true
+        Repeater {
+            model: root.usualWidths.length
             MouseArea {
-                id: edge
-                property bool active: false
+                required property int index
+                readonly property int at: root.placeOf(index)
                 property real from
                 property real start
 
-                anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                visible: !root.hidden[index]
+                x: root.moves, Look.mirrored ? root.edgeOf(at) : root.edgeOf(at + 1) - width
                 width: 8
+                height: root.headerHeight
                 cursorShape: Qt.SplitHCursor
                 preventStealing: true
                 onPressed: mouse => {
-                    active = true
+                    root.resized = index
                     from = mapToItem(root, mouse.x, 0).x
-                    start = title.width
+                    start = root.widths[index]
                 }
-                onPositionChanged: mouse => root.setWidth(title.kind, start + mapToItem(root, mouse.x, 0).x - from)
-                onReleased: active = false
-                onCanceled: active = false
-                onDoubleClicked: root.setWidth(title.kind, root.usualWidths[title.kind])
+                onPositionChanged: mouse => root.setWidth(index, start + (mapToItem(root, mouse.x, 0).x - from) * (Look.mirrored ? -1 : 1))
+                onReleased: root.resized = -1
+                onCanceled: root.resized = -1
+                onDoubleClicked: root.setWidth(index, root.usualWidths[index])
             }
         }
     }
@@ -336,7 +365,7 @@ FocusScope {
                     width: 3
                     height: 14
                     radius: 1.5
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors { left: parent.left; verticalCenter: parent.verticalCenter }
                     color: Look.accent
                 }
             }
@@ -345,6 +374,17 @@ FocusScope {
         TableView {
             id: table
             objectName: "table"
+
+            // Where the columns begin at the right, that end stays where it is when a width changes.
+            property real scrolled: 0
+            property bool keeping: false
+            function keep() {
+                keeping = true
+                contentX = Math.max(-leftMargin, contentWidth - width - scrolled)
+                keeping = false
+            }
+            onContentXChanged: if (Look.mirrored && !keeping) scrolled = Math.max(0, contentWidth - width - contentX)
+            onWidthChanged: root.measureAll()
 
             anchors.fill: parent
             model: root.torrents
@@ -374,8 +414,7 @@ FocusScope {
 
                         Glyph {
                             id: sign
-                            x: 12
-                            anchors.verticalCenter: parent.verticalCenter
+                            anchors { left: parent.left; leftMargin: 12; verticalCenter: parent.verticalCenter }
                             name: Look.stateIcons[nameCell.torrentState]
                             color: nameCell.filled ? Look.selectedInk : root.colourful ? Look.states[nameCell.torrentState] : Look.dim
                         }
@@ -386,6 +425,7 @@ FocusScope {
                             color: nameCell.filled ? Look.selectedInk : Look.text
                             font.pixelSize: Look.textSize
                             textFormat: Text.PlainText
+                            horizontalAlignment: Text.AlignLeft
                             verticalAlignment: Text.AlignVCenter
                             elide: Text.ElideMiddle
                         }
@@ -409,6 +449,7 @@ FocusScope {
                             color: progressCell.filled ? Look.tint(Look.selectedInk, 0.3) : Look.tint(Look.text, 0.14)
 
                             Rectangle {
+                                anchors.left: parent.left
                                 width: Math.max(parent.width * progressCell.progress, progressCell.progress > 0 ? 4 : 0)
                                 height: 4
                                 radius: 2
@@ -599,7 +640,7 @@ FocusScope {
         } else if (event.key === Qt.Key_Space && selection.currentRow >= 0) {
             selection.click(selection.currentRow, event.modifiers & Qt.ControlModifier, false)
         } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
-            table.contentX = Math.max(0, Math.min(table.contentWidth - table.width, table.contentX + (event.key === Qt.Key_Left ? -60 : 60)))
+            table.contentX = Math.max(-table.leftMargin, Math.min(table.contentWidth - table.width, table.contentX + (event.key === Qt.Key_Left ? -60 : 60)))
         } else if (Look.menuKey(event)) {
             if (selection.count > 0)
                 menuWanted()

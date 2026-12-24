@@ -59,7 +59,7 @@ FocusScope {
             width: Math.max(90, top.width - where.width - category.width - go.width - manage.width - 32)
             placeholderText: qsTr("Search the sites")
             Keys.onReturnPressed: root.start()
-            Keys.onDownPressed: if ((root.finder?.history.length ?? 0) > 0) earlier.popup(words, 0, words.height)
+            Keys.onDownPressed: if ((root.finder?.history.length ?? 0) > 0) earlier.popupUnder(words)
             LookMenu {
                 id: earlier
                 width: words.width
@@ -84,7 +84,7 @@ FocusScope {
             id: where
             width: root.width < 760 ? 134 : 170
             text: root.plugins[0] === "enabled" ? qsTr("on all that are on") : root.plugins[0] === "all" ? qsTr("on all sites") : root.plugins.length === 1 ? root.finder?.plugins.find(one => one.name === root.plugins[0])?.title ?? "" : qsTr("on %1 sites").arg(root.plugins.length)
-            onClicked: sites.popup(where, 0, height)
+            onClicked: sites.popupUnder(where)
             LookMenu {
                 id: sites
                 LookMenuItem { text: qsTr("All that are on"); ticks: true; tick: root.plugins[0] === "enabled" ? 2 : 0; onTriggered: root.plugins = ["enabled"] }
@@ -137,7 +137,7 @@ FocusScope {
             activeFocusOnTab: count > 0 || activeFocus
             currentIndex: (root.finder?.searches ?? []).findIndex(one => one.id === root.current)
             Keys.onPressed: event => {
-                const to = ({ [Qt.Key_Left]: currentIndex - 1, [Qt.Key_Right]: currentIndex + 1, [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1 })[event.key]
+                const to = ({ [Look.back]: currentIndex - 1, [Look.forth]: currentIndex + 1, [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1 })[event.key]
                 if (event.key === Qt.Key_Delete && currentIndex >= 0)
                     root.finder.close(root.current)
                 else if (to === undefined)
@@ -179,7 +179,7 @@ FocusScope {
             Label { text: qsTr("MiB") }
             Small { id: leastSize; placeholderText: qsTr("from"); spoken: qsTr("Size, at least") }
             Small { id: mostSize; placeholderText: qsTr("to"); spoken: qsTr("Size, at most") }
-            ToolAction { id: how; glyph: "more"; text: qsTr("More"); onClicked: ways.popup(how, 0, height) }
+            ToolAction { id: how; glyph: "more"; text: qsTr("More"); onClicked: ways.popupUnder(how) }
             Label { text: root.search ? root.states[root.search.state] + "  ·  " + qsTr("%1 of %2").arg(root.lines.length).arg(root.search.count) : "" }
             LookMenu {
                 id: ways
@@ -239,9 +239,10 @@ FocusScope {
             delegate: Item {
                 id: plugin
                 required property var modelData
+                transform: Translate { x: Look.mirrored ? 12 : 0 }
                 width: ListView.view.width - 12
                 height: Look.control + 8
-                LookCheck { id: on; objectName: "plugin" + plugin.modelData.name; anchors.verticalCenter: parent.verticalCenter; text: plugin.modelData.title + "  " + plugin.modelData.version; checked: plugin.modelData.on; onToggled: root.finder.setPlugin(plugin.modelData.name, checked) }
+                LookCheck { id: on; objectName: "plugin" + plugin.modelData.name; anchors { left: parent.left; verticalCenter: parent.verticalCenter } text: plugin.modelData.title + "  " + plugin.modelData.version; checked: plugin.modelData.on; onToggled: root.finder.setPlugin(plugin.modelData.name, checked) }
                 Text { anchors { left: on.right; leftMargin: 14; right: away.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: plugin.modelData.url; textFormat: Text.PlainText; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
                 ToolAction { id: away; anchors { right: parent.right; verticalCenter: parent.verticalCenter } glyph: "list-remove"; text: qsTr("Uninstall"); onClicked: root.finder.uninstall(plugin.modelData.name) }
             }

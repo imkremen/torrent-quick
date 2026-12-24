@@ -114,7 +114,7 @@ LookDialog {
                     width: parent.width
                     spacing: 8
                     Text { textFormat: Text.PlainText; width: 70; text: modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1 }
-                    Text { width: parent.width - 78; text: modelData[1]; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WrapAnywhere }
+                    Text { width: parent.width - 78; text: modelData[1]; horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight; maximumLineCount: 2; wrapMode: Text.WrapAnywhere }
                 }
             }
             Row {

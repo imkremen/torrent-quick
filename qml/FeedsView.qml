@@ -96,11 +96,11 @@ FocusScope {
                 go(count - 1)
             else if (event.key === Qt.Key_F2 && one)
                 feedMenu.rename()
-            else if (event.key === Qt.Key_Right && one?.folder)
+            else if (event.key === Look.forth && one?.folder)
                 shut ? root.closed = root.closed.filter(path => path !== one.path) : go(currentIndex + 1)
-            else if (event.key === Qt.Key_Left && one?.folder && !shut)
+            else if (event.key === Look.back && one?.folder && !shut)
                 root.closed = root.closed.concat([one.path])
-            else if (event.key === Qt.Key_Left && one?.path.includes("\\"))
+            else if (event.key === Look.back && one?.path.includes("\\"))
                 root.choose(one.path.slice(0, one.path.lastIndexOf("\\")), false)
             else
                 return
@@ -129,7 +129,7 @@ FocusScope {
                 AbstractButton {
                     id: fold
                     visible: line.one?.folder ?? false
-                    x: (line.one?.depth ?? 0) * 14
+                    anchors { left: parent.left; leftMargin: (line.one?.depth ?? 0) * 14 }
                     width: 16
                     height: parent.height
                     focusPolicy: Qt.NoFocus
@@ -139,8 +139,7 @@ FocusScope {
                 }
                 Glyph {
                     id: sign
-                    x: 16 + (line.one?.depth ?? 0) * 14
-                    anchors.verticalCenter: parent.verticalCenter
+                    anchors { left: parent.left; leftMargin: 16 + (line.one?.depth ?? 0) * 14; verticalCenter: parent.verticalCenter }
                     visible: !icon.visible
                     size: 16
                     name: line.one?.folder ? "directory" : line.one?.wrong ? "error" : line.one?.loading ? "force-recheck" : "rss"
@@ -159,6 +158,7 @@ FocusScope {
                     textFormat: Text.PlainText
                     color: Look.text
                     font { pixelSize: Look.textSize; weight: line.unread > 0 ? Font.DemiBold : Font.Normal }
+                    horizontalAlignment: Text.AlignLeft
                     elide: Text.ElideRight
                 }
                 Text { textFormat: Text.PlainText; id: count; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: line.unread || ""; color: Look.dim; font.pixelSize: Look.textSize - 1 }
@@ -215,8 +215,8 @@ FocusScope {
                     id: top
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
                     height: Math.max(Look.control + 14, title.height + written.height + 11)
-                    Text { id: title; anchors { left: parent.left; right: does.left; rightMargin: 10 } text: root.article?.title ?? ""; textFormat: Text.PlainText; color: Look.text; font { pixelSize: Look.textSize + 1; weight: Font.DemiBold } wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
-                    Text { id: written; anchors { left: parent.left; right: does.left; rightMargin: 10; top: title.bottom; topMargin: 3 } wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; text: [root.article?.date, root.article?.author].filter(one => one).join("  ·  "); textFormat: Text.PlainText; color: Look.dim; font.pixelSize: Look.textSize - 1 }
+                    Text { id: title; anchors { left: parent.left; right: does.left; rightMargin: 10 } text: root.article?.title ?? ""; horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; color: Look.text; font { pixelSize: Look.textSize + 1; weight: Font.DemiBold } wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+                    Text { id: written; anchors { left: parent.left; right: does.left; rightMargin: 10; top: title.bottom; topMargin: 3 } wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; text: [root.article?.date, root.article?.author].filter(one => one).join("  ·  "); horizontalAlignment: Text.AlignLeft; textFormat: Text.PlainText; color: Look.dim; font.pixelSize: Look.textSize - 1 }
                     Row {
                         id: does
                         anchors.right: parent.right
@@ -258,6 +258,7 @@ FocusScope {
                     }
                     TextEdit {
                         id: words
+                        anchors.left: parent.left
                         objectName: "articleText"
                         width: page.width - 24
                         readOnly: true
