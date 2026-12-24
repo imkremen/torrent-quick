@@ -32,7 +32,7 @@ class TorrentList : public QObject
     /** For PieceBar: 1 for each there, 0 for each missing, -1 for those on their way; and how many others have each. */
     Q_PROPERTY(QList<float> pieces READ pieces NOTIFY piecesChanged)
     Q_PROPERTY(QList<float> spread READ spread NOTIFY piecesChanged)
-    /** The files of the current torrent, as long as they are followed. */
+    /** The files of the current torrent, when they are followed; else those that were followed last. */
     Q_PROPERTY(FileModel *files READ files CONSTANT)
     Q_PROPERTY(QList<int> counts READ counts NOTIFY updated)
     Q_PROPERTY(QString down READ down NOTIFY updated)

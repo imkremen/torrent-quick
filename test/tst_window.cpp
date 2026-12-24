@@ -173,6 +173,35 @@ class TestWindow final : public QObject
         QTest::mouseClick(m_window, button, {}, item->mapToScene(QPointF(50, item->height() / 2)).toPoint());
     }
 
+    void openPage(const QString &page)
+    {
+        auto *tab = find<QQuickItem>(page + u"Tab"_s);
+        QTRY_VERIFY(tab && tab->isVisible());
+        QTest::qWait(30);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, tab->mapToScene(QPointF(15, 13)).toPoint());
+        QTRY_COMPARE(find(u"details"_s)->property("page").toString(), page);
+    }
+    /** The list or page inside of something that scrolls. */
+    static QQuickItem *scrollerIn(QQuickItem *item)
+    {
+        QList<QQuickItem *> open {item};
+        while (!open.isEmpty())
+        {
+            QQuickItem *one = open.takeFirst();
+            if (one->inherits("QQuickFlickable"))
+                return one;
+            open.append(one->childItems());
+        }
+        return nullptr;
+    }
+    static QVariantList madeUpLines(const int count)
+    {
+        QVariantList lines;
+        for (int i = 0; i < count; ++i)
+            lines.append(QVariantMap {{u"id"_s, u"id%1"_s.arg(i)}, {u"cells"_s, QStringList(12, u"line %1"_s.arg(i))}, {u"keys"_s, QVariantList(12, i)}, {u"fixed"_s, false}});
+        return lines;
+    }
+
     static constexpr int Look_row = 30; // of the look the tests run with
 
     static Both::Sources pretended() { return {u"one"_s, u"two"_s, u"wrong"_s}; }
@@ -182,11 +211,11 @@ private slots:
     {
         QQuickStyle::setStyle(u"Basic"_s);
         Languages::use(u"en"_s); // whatever the computer speaks
-        QTest::failOnWarning();
     }
 
     void init()
     {
+        QTest::failOnWarning(QRegularExpression(u"qrc:/"_s)); // what is wrong in the window itself
         m_demo = std::make_unique<Demo>(500);
         m_memory = std::make_unique<Memory>();
         openWindow();
@@ -644,6 +673,322 @@ private slots:
         QCOMPARE(SpeedGraph::roundSpeed(3.1 * 1024 * 1024), 5 * 1024 * 1024.0);
     }
 
+    void detailsKeepTheirHeight()
+    {
+        m_demo->list()->selection()->click(0, false, false);
+        auto *details = find<QQuickItem>(u"details"_s);
+        QTRY_VERIFY(details->isVisible() && details->height() > 0);
+        const auto drag = [&](const int by)
+        {
+            const QPoint from = details->mapToScene(QPointF(200, -2)).toPoint();
+            QTest::mouseMove(m_window, from);
+            QTest::qWait(30);
+            QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+            for (int y = 0; std::abs(y) <= std::abs(by); y += by / 10)
+                QTest::mouseMove(m_window, from + QPoint(0, y));
+            QTest::mouseRelease(m_window, Qt::LeftButton, {}, from + QPoint(0, by));
+        };
+        const auto sameOnAllPages = [&](const qreal height)
+        {
+            for (const QString &page : {u"files"_s, u"about"_s, u"speed"_s, u"trackers"_s, u"about"_s})
+            {
+                QTest::mouseClick(m_window, Qt::LeftButton, {}, find<QQuickItem>(page + u"Tab"_s)->mapToScene(QPointF(15, 13)).toPoint());
+                QTRY_COMPARE(details->property("page").toString(), page);
+                QTest::qWait(50);
+                QCOMPARE(details->height(), height);
+            }
+        };
+        const qreal before = details->height();
+        sameOnAllPages(before);
+        drag(-100);
+        QTRY_COMPARE(details->height(), before + 100);
+        sameOnAllPages(before + 100);
+        drag(50);
+        QTRY_COMPARE(details->height(), before + 50);
+        sameOnAllPages(before + 50);
+
+        // Away and back, and at the next start
+        m_demo->list()->selection()->click(0, true, false);
+        QTRY_VERIFY(!details->isVisible());
+        m_demo->list()->selection()->click(1, false, false);
+        QTRY_COMPARE(details->height(), before + 50);
+        QMetaObject::invokeMethod(m_window, "remember");
+        QCOMPARE(m_memory->value(u"details"_s).toMap().value(u"height"_s).toInt(), int(before + 50));
+        m_memory->setValue(u"details"_s, QVariantMap {{u"page"_s, u"files"_s}, {u"height"_s, 333}});
+        QMetaObject::invokeMethod(m_window, "restore");
+        QTRY_COMPARE(details->height(), 333);
+        QCOMPARE(details->property("page").toString(), u"files"_s);
+    }
+
+    void viewsKeepTheirSearches()
+    {
+        find(u"search"_s)->setProperty("text", u"ubuntu"_s);
+        const int found = m_demo->list()->torrents()->rowCount();
+        QVERIFY(found > 0 && found < 500);
+        QMetaObject::invokeMethod(find(u"viewFeeds"_s), "click");
+        QTRY_COMPARE(find(u"search"_s)->property("text").toString(), QString());
+        find(u"search"_s)->setProperty("text", u"debian"_s);
+        for (const auto *view : {"viewSearch", "viewTorrents", "viewSearch", "viewFeeds", "viewTorrents"})
+        {
+            QMetaObject::invokeMethod(find(QString::fromLatin1(view)), "click");
+            QTest::qWait(20);
+        }
+        QCOMPARE(find(u"search"_s)->property("text").toString(), u"ubuntu"_s);
+        QCOMPARE(m_demo->list()->torrents()->rowCount(), found);
+        QMetaObject::invokeMethod(find(u"viewFeeds"_s), "click");
+        QTRY_COMPARE(find(u"search"_s)->property("text").toString(), u"debian"_s);
+    }
+
+    void settingsKeepWhatIsTypedOnOtherPages()
+    {
+        QObject *settings = m_window->findChild<QObject *>(u"settings"_s);
+        QMetaObject::invokeMethod(settings, "open");
+        QTRY_VERIFY(settings->property("opened").toBool());
+        const auto pageOf = [&](const QString &key)
+        {
+            for (const QVariant &one : settings->property("all").toList())
+            {
+                if (one.toMap().value(u"key"_s) == key)
+                    return int(settings->property("pages").toStringList().indexOf(one.toMap().value(u"page"_s).toString()));
+            }
+            return -1;
+        };
+        const auto away = [&](const QString &key)
+        {
+            const int page = pageOf(key);
+            QVERIFY(page >= 0);
+            settings->setProperty("page", page == 0 ? 1 : 0);
+            QTRY_VERIFY(!find(key));
+            settings->setProperty("page", page);
+            QTRY_VERIFY(find(key));
+            QTest::qWait(30);
+        };
+        for (const auto &[key, text] : {std::pair {u"port"_s, u"7000"_s}, std::pair {u"trackers"_s, u"udp://example.org:80/announce"_s}, std::pair {u"ratio"_s, u"1.5"_s}, std::pair {u"downloadLimit"_s, u"77"_s}})
+        {
+            settings->setProperty("page", pageOf(key));
+            QTRY_VERIFY(find(key));
+            find(key)->setProperty("text", text);
+            QTest::qWait(20);
+            away(key);
+            QVERIFY2(find(key)->property("text").toString().replace(u',', u'.') == text, qPrintable(key + u": " + find(key)->property("text").toString()));
+        }
+        // While it is typed nobody may correct it.
+        settings->setProperty("page", pageOf(u"ratio"_s));
+        QTRY_VERIFY(find(u"ratio"_s));
+        for (const QString &typed : {u"2"_s, u"2."_s, u"2.0"_s, u"2.05"_s})
+        {
+            find(u"ratio"_s)->setProperty("text", typed);
+            QCOMPARE(find(u"ratio"_s)->property("text").toString(), typed);
+        }
+        QMetaObject::invokeMethod(settings, "accept_");
+        QTRY_VERIFY(!settings->property("visible").toBool());
+        QCOMPARE(m_demo->settings().value(u"port"_s).toInt(), 7000);
+        QCOMPARE(m_demo->settings().value(u"downloadLimit"_s).toInt(), 77);
+        QCOMPARE(m_demo->settings().value(u"ratio"_s).toDouble(), 2.05);
+        QCOMPARE(m_demo->settings().value(u"trackers"_s).toString(), u"udp://example.org:80/announce"_s);
+    }
+
+    void aClickBesideDoesNotThrowWorkAway()
+    {
+        for (const QString &name : {u"settings"_s, u"makeWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"adding"_s})
+        {
+            QObject *dialog = m_window->findChild<QObject *>(name);
+            QMetaObject::invokeMethod(dialog, "open");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QTest::mouseClick(m_window, Qt::LeftButton, {}, QPoint(4, m_window->height() / 2));
+            QTest::qWait(300);
+            QVERIFY2(dialog->property("opened").toBool(), qPrintable(name));
+            QTest::keyClick(m_window, Qt::Key_Escape);
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        // Where nothing can be lost it is the quickest way out.
+        QObject *log = m_window->findChild<QObject *>(u"journal"_s);
+        QMetaObject::invokeMethod(log, "open");
+        QTRY_VERIFY(log->property("opened").toBool());
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, QPoint(4, m_window->height() / 2));
+        QTRY_VERIFY(!log->property("visible").toBool());
+    }
+
+    void rulesAreKeptHoweverTheirWindowCloses()
+    {
+        QMetaObject::invokeMethod(find(u"feedsView"_s), "askForRules");
+        QObject *rules = m_window->findChild<QObject *>(u"rulesWindow"_s);
+        QTRY_VERIFY(rules->property("opened").toBool());
+        QTest::qWait(50);
+        auto *start = find(u"rulesWindow"_s)->findChild<QObject *>(u"newStart"_s);
+        QVERIFY(start);
+        start->setProperty("value", false);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTRY_VERIFY(!rules->property("visible").toBool());
+        QCOMPARE(m_demo->feeds()->rules().first().toMap().value(u"options"_s).toMap().value(u"start"_s), false);
+    }
+
+    void questionsWaitForEachOther()
+    {
+        QObject *question = m_window->findChild<QObject *>(u"question"_s);
+        emit m_demo->adding()->moreInside(1, u"One"_s, 2);
+        QTRY_VERIFY(question->property("opened").toBool());
+        emit m_demo->adding()->moreInside(2, u"Two"_s, 2);
+        QTest::qWait(30);
+        QVERIFY(question->property("title").toString().contains(u"One"));
+        QMetaObject::invokeMethod(question, "close");
+        QTRY_VERIFY(question->property("opened").toBool() && question->property("title").toString().contains(u"Two"));
+        QMetaObject::invokeMethod(question, "close");
+        QTRY_VERIFY(!question->property("visible").toBool());
+        QTest::qWait(250);
+        QVERIFY(!question->property("visible").toBool());
+    }
+
+    void pagesOfDetailsKeepWhatIsSetThere()
+    {
+        int row = 0;
+        while (m_demo->list()->torrents()->at(row).id % 3)
+            ++row;
+        m_demo->list()->selection()->click(row, false, false);
+        openPage(u"speed"_s);
+        QObject *speed = nullptr;
+        QTRY_VERIFY(speed = find(u"speedPage"_s));
+        speed->setProperty("period", 3600 * 3);
+        speed->setProperty("shown", QVariantList {1, 4});
+        openPage(u"files"_s);
+        auto *files = find<QQuickItem>(u"files"_s);
+        QTRY_COMPARE(files->property("count").toInt(), 5);
+        m_demo->list()->files()->fold(1, true);
+        QTRY_COMPARE(files->property("count").toInt(), 9);
+        files->setProperty("contentY", 60);
+        files->setProperty("currentIndex", 3);
+        openPage(u"peers"_s);
+        QObject *lines = nullptr;
+        QTRY_VERIFY(lines = find(u"lines"_s));
+        lines->setProperty("by", 6);
+        lines->setProperty("descending", true);
+        openPage(u"trackers"_s);
+        QCOMPARE(find(u"lines"_s)->property("by").toInt(), 0);
+        openPage(u"webSeeds"_s);
+        QCOMPARE(find(u"lines"_s)->property("by").toInt(), 0);
+        openPage(u"peers"_s);
+        QCOMPARE(find(u"lines"_s)->property("by").toInt(), 6);
+        openPage(u"files"_s);
+        QTRY_COMPARE(find(u"files"_s)->property("count").toInt(), 9);
+        QCOMPARE(find(u"files"_s)->property("contentY").toInt(), 60);
+        QCOMPARE(find(u"files"_s)->property("currentIndex").toInt(), 3);
+        openPage(u"speed"_s);
+        QTRY_COMPARE(find(u"speedPage"_s)->property("period").toInt(), 3600 * 3);
+        QCOMPARE(find(u"speedPage"_s)->property("shown").toList().size(), 2);
+        openPage(u"peers"_s);
+        QCOMPARE(find(u"lines"_s)->property("by").toInt(), 6);
+        QVERIFY(find(u"lines"_s)->property("descending").toBool());
+
+        // And at the next start
+        QMetaObject::invokeMethod(m_window, "remember");
+        m_engine.reset();
+        m_demo = std::make_unique<Demo>(500);
+        openWindow();
+        m_demo->list()->selection()->click(0, false, false);
+        openPage(u"about"_s);
+        openPage(u"speed"_s);
+        QTRY_COMPARE(find(u"speedPage"_s)->property("period").toInt(), 3600 * 3);
+    }
+
+    void movingListsStayWhereTheyAre()
+    {
+        m_demo->list()->selection()->click(0, false, false);
+        openPage(u"peers"_s);
+        auto *table = find<QQuickItem>(u"lines"_s);
+        QTRY_VERIFY(table);
+        QTRY_COMPARE(table->property("lines").toList().size(), 40);
+        table->setProperty("lines", madeUpLines(200));
+        QQuickItem *list = scrollerIn(table);
+        QVERIFY(list);
+        QTRY_VERIFY(list->property("contentHeight").toReal() > 5000);
+        list->setProperty("contentX", 120);
+        list->setProperty("contentY", 1500);
+        for (const int count : {201, 230, 199, 150})
+        {
+            table->setProperty("lines", madeUpLines(count));
+            QTest::qWait(30);
+            QCOMPARE(list->property("contentY").toInt(), 1500);
+            QCOMPARE(list->property("contentX").toInt(), 120);
+        }
+
+        // The filters at the side get new lines with every category.
+        auto *side = find<QQuickItem>(u"filters"_s);
+        QTRY_VERIFY(side->property("contentHeight").toReal() > side->height() + 100);
+        side->setProperty("contentY", 90);
+        for (const QString &name : {u"One"_s, u"Two"_s})
+        {
+            m_demo->list()->putCategory(name, {});
+            QTest::qWait(30);
+            QCOMPARE(side->property("contentY").toInt(), 90);
+        }
+    }
+
+    void detailsStayStillWhileTheyChange()
+    {
+        m_demo->list()->selection()->click(0, false, false);
+        QQuickItem *text = nullptr;
+        QTRY_VERIFY(text = find<QQuickItem>(u"detail"_s));
+        QMetaObject::invokeMethod(text, "selectAll");
+        const QString chosen = text->property("selectedText").toString();
+        QVERIFY(!chosen.isEmpty());
+        auto *page = find<QQuickItem>(u"aboutPage"_s);
+        QVERIFY(page);
+        m_window->resize(700, 420); // so that there is something to scroll
+        QTRY_VERIFY(page->property("contentHeight").toReal() > page->height() + 40);
+        QTest::qWait(100);
+        page->setProperty("contentY", 40);
+        QTest::qWait(30);
+        for (int i = 0; i < 3; ++i)
+        {
+            m_demo->tick();
+            QTest::qWait(30);
+        }
+        QCOMPARE(find<QQuickItem>(u"detail"_s), text);
+        QCOMPARE(text->property("selectedText").toString(), chosen);
+        QCOMPARE(page->property("contentY").toInt(), 40);
+    }
+
+    void theChosenRowStaysInSight()
+    {
+        QVERIFY(!find<QQuickItem>(u"details"_s)->isVisible());
+        const int last = int(m_table->height() / rowHeight) - 1;
+        click(last);
+        QTRY_VERIFY(find<QQuickItem>(u"details"_s)->isVisible());
+        const auto seen = [&] { const qreal y = last * rowHeight - m_table->property("contentY").toReal(); return y >= 0 && y + rowHeight <= m_table->height() + 1; };
+        QTRY_VERIFY(seen());
+        QCOMPARE(selected(), QList<int> {last});
+        // But not under a double click, which would meet another one.
+        m_demo->list()->selection()->clearSelection();
+        QTRY_VERIFY(!find<QQuickItem>(u"details"_s)->isVisible());
+        m_table->setProperty("contentY", 0);
+        QTest::qWait(50);
+        const QPoint at = cell(last);
+        QSignalSpy twice {find(u"torrents"_s), SIGNAL(doubleClicked())};
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, at);
+        QTest::qWait(60);
+        QCOMPARE(m_table->property("contentY").toInt(), 0);
+        QTRY_VERIFY(seen());
+    }
+
+    void aTallPanelFitsASmallWindow()
+    {
+        m_demo->list()->selection()->click(0, false, false);
+        m_memory->setValue(u"details"_s, QVariantMap {{u"page"_s, u"files"_s}, {u"height"_s, 600}});
+        QMetaObject::invokeMethod(m_window, "restore");
+        auto *details = find<QQuickItem>(u"details"_s);
+        for (const QSize size : {QSize(640, 400), QSize(1100, 700), QSize(900, 500)})
+        {
+            m_window->resize(size);
+            QTest::qWait(100);
+            const QRectF place = details->mapRectToScene(QRectF(0, 0, details->width(), details->height()));
+            QVERIFY2(place.bottom() <= size.height() - 29, qPrintable(u"%1 of %2"_s.arg(place.bottom()).arg(size.height())));
+            QVERIFY(find<QQuickItem>(u"torrents"_s)->height() >= 119);
+        }
+        // Small for a while is not small for ever.
+        m_window->resize(1100, 900);
+        QTRY_VERIFY(details->height() > 550);
+    }
+
     void speedsOfADayAreKept()
     {
         SpeedLog log;
@@ -863,7 +1208,17 @@ private slots:
         shot(u"plugins"_s);
         QMetaObject::invokeMethod(plugins, "close");
         QTRY_VERIFY(!plugins->property("visible").toBool());
-        m_demo->finder()->close(m_demo->finder()->searches().first().toMap().value(u"id"_s).toInt());
+        // Closing one shows the last that is left.
+        const int first = m_demo->finder()->searches().first().toMap().value(u"id"_s).toInt();
+        find(u"findWords"_s)->setProperty("text", u"another"_s);
+        QMetaObject::invokeMethod(find(u"findGo"_s), "click");
+        QTRY_COMPARE(m_demo->finder()->searches().size(), 2);
+        const int second = m_demo->finder()->searches().last().toMap().value(u"id"_s).toInt();
+        QTRY_COMPARE(find(u"findView"_s)->property("current").toInt(), second);
+        m_demo->finder()->close(second);
+        QTRY_COMPARE(find(u"findView"_s)->property("current").toInt(), first);
+        QTRY_COMPARE(found->property("lines").toList().size(), 40);
+        m_demo->finder()->close(first);
         QTRY_VERIFY(!found->property("visible").toBool());
         QMetaObject::invokeMethod(find(u"viewTorrents"_s), "click");
     }
@@ -1174,6 +1529,9 @@ private slots:
         const auto back = qScopeGuard([this] { m_look = u"fluent"_s; m_scheme = u"dark"_s; Languages::use(u"en"_s); });
         init();
         m_window->resize(size);
+        for (const QString &fact : {u"ownAddress"_s, u"freeSpace"_s})
+            m_memory->setValue(fact, true);
+        m_demo->setPaused(true);
         m_demo->list()->selection()->click(2, false, false);
         QTest::qWait(150);
 
@@ -1184,12 +1542,44 @@ private slots:
             if (!folder.isEmpty())
                 m_window->grabWindow().save(folder + u"/%1-%2-%3-%4-%5.png"_s.arg(where, look, scheme, language).arg(size.width()));
             QList<QQuickItem *> open {m_window->contentItem()};
+            QList<std::pair<QRectF, QQuickItem *>> ticks; // with the popup they stand in
+            QList<std::tuple<QRectF, QQuickItem *, QString>> texts;
+            const auto layerOf = [](QQuickItem *item)
+            {
+                while (item && !item->inherits("QQuickPopupItem"))
+                    item = item->parentItem();
+                return item;
+            };
+            const auto nothingTouches = qScopeGuard([&]
+            {
+                for (const auto &[one, layer] : std::as_const(ticks))
+                {
+                    if (std::ranges::any_of(ticks, [&](const auto &other) { return other.second == layer && other.first != one && other.first.intersects(one.adjusted(-3, -3, 3, 3)); }))
+                    {
+                        wrong.append(u"%1: the tick at %2,%3 touches another"_s.arg(where).arg(one.x()).arg(one.y()));
+                        break;
+                    }
+                }
+                for (qsizetype i = 0; i < texts.size(); ++i)
+                {
+                    for (qsizetype j = i + 1; j < texts.size(); ++j)
+                    {
+                        const auto &[one, layer, text] = texts.at(i);
+                        const auto &[other, otherLayer, otherText] = texts.at(j);
+                        const QRectF both = one & other;
+                        if (layer == otherLayer && both.width() > 2 && both.height() > 4)
+                            wrong.append(u"%1: \"%2\" and \"%3\" lie over each other"_s.arg(where, text.left(40), otherText.left(40)));
+                    }
+                }
+            });
             while (!open.isEmpty())
             {
                 QQuickItem *item = open.takeFirst();
                 if (!item->isVisible() || item->opacity() < 0.05)
                     continue;
                 open.append(item->childItems());
+                if (QByteArrayView(item->metaObject()->className()).startsWith("Tick_"))
+                    ticks.append({item->mapRectToScene(QRectF(0, 0, item->width(), item->height())), layerOf(item)});
                 if (item->inherits("QQuickAbstractButton") || item->inherits("QQuickTextField"))
                 {
                     // It is in the way of nobody and can be reached: whole inside of all that cuts, unless that scrolls.
@@ -1209,8 +1599,27 @@ private slots:
                         wrong.append(u"%1: the button or field \"%2\" is cut: %3 to %4 in %5 to %6"_s.arg(where, item->property("text").toString() + item->objectName()).arg(place.left()).arg(place.right()).arg(room.left()).arg(room.right()));
                 }
                 const QString text = item->inherits("QQuickText") ? item->property("text").toString() : QString();
+                if (!text.trimmed().isEmpty() && item->width() < 30 && item->implicitWidth() > item->width() + 2)
+                    wrong.append(u"%1: \"%2\" has no room"_s.arg(where, text.left(70)));
                 if (text.trimmed().isEmpty() || item->width() <= 0)
                     continue;
+                {
+                    // The ink itself, as far as it can be seen
+                    const qreal ink = std::min(item->property("contentWidth").toReal(), item->width());
+                    const qreal high = std::min(item->property("contentHeight").toReal(), item->height());
+                    const int across = item->property("effectiveHorizontalAlignment").toInt();
+                    const int down = item->property("verticalAlignment").toInt();
+                    const qreal left = across == Qt::AlignRight ? item->width() - ink : across == Qt::AlignHCenter ? (item->width() - ink) / 2 : 0;
+                    const qreal top = down == Qt::AlignBottom ? item->height() - high : down == Qt::AlignVCenter ? (item->height() - high) / 2 : 0;
+                    QRectF place = item->mapRectToScene(QRectF(left, top, ink, high));
+                    for (QQuickItem *over = item->parentItem(); over; over = over->parentItem())
+                    {
+                        if (over->clip())
+                            place &= over->mapRectToScene(QRectF(0, 0, over->width(), over->height()));
+                    }
+                    if (!place.isEmpty())
+                        texts.append({place, layerOf(item), text});
+                }
                 // What scrolls may be cut by its edge, and lists shorten long names; but words of the program have to be read whole.
                 QRectF seen = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
                 bool scrolls = false;
@@ -1234,13 +1643,22 @@ private slots:
             }
         };
         check(u"main"_s);
+        for (const QString &page : {u"trackers"_s, u"peers"_s, u"webSeeds"_s, u"speed"_s, u"files"_s, u"about"_s})
+        {
+            find<QObject>(u"details"_s)->setProperty("page", page);
+            QTest::qWait(100);
+            check(page);
+        }
         for (const QString &one : {u"viewFeeds"_s, u"viewSearch"_s})
             QVERIFY(find(one));
         for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"finishing"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"rulesWindow"_s, u"statistics"_s, u"program"_s, u"sure"_s, u"addWindow"_s, u"feedDialog"_s})
         {
             QObject *dialog = m_window->findChild<QObject *>(name);
             QVERIFY2(dialog, qPrintable(name));
-            QMetaObject::invokeMethod(dialog, "open");
+            if (name == u"finishing")
+                QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, u"hibernate"_s));
+            else
+                QMetaObject::invokeMethod(dialog, "open");
             QTRY_VERIFY(dialog->property("opened").toBool());
             QTest::qWait(60);
             const auto *body = qobject_cast<QQuickItem *>(dialog->property("contentItem").value<QObject *>());
@@ -1277,6 +1695,19 @@ private slots:
             QMetaObject::invokeMethod(find(view), "click");
             QTest::qWait(100);
             check(view);
+            // With something in it
+            if (view == u"viewFeeds")
+            {
+                QObject *articles = find(u"articles"_s);
+                articles->setProperty("chosen", QStringList {articles->property("lines").toList().at(2).toMap().value(u"id"_s).toString()});
+            }
+            else
+            {
+                m_demo->finder()->start(u"debian"_s, u"all"_s, {u"all"_s});
+                m_demo->finder()->start(u"a much longer search for something else"_s, u"all"_s, {u"all"_s});
+            }
+            QTest::qWait(400);
+            check(view + u"-full"_s);
         }
         wrong.removeDuplicates();
         QVERIFY2(wrong.isEmpty(), qPrintable(u'\n' + wrong.join(u'\n')));
@@ -1458,7 +1889,6 @@ private slots:
                     ++seen;
                     if (cell->property("display").toString() != model.index(row, place).data().toString())
                     {
-                        qInfo() << row << place << cell->property("display") << model.index(row, place).data();
                         return false;
                     }
                 }

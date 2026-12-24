@@ -43,7 +43,7 @@ FocusScope {
     Connections {
         target: root.finder
         function onResultsChanged(id) { if (id === root.current && !soon.running) soon.start() }
-        function onSearchesChanged() { if (!root.finder.searches.some(one => one.id === root.current)) root.current = root.finder.searches.at(-1)?.id ?? 0 }
+        function onSearchesChanged() { if (!root.finder.searches.some(one => one.id === root.current)) root.current = root.finder.searches.slice(-1)[0]?.id ?? 0 }
         function onFound(sources, ask) { root.wanted(sources, ask) }
         function onFailed(what) { root.failed(what) }
         function onTold(what) { root.told(what) }
@@ -152,10 +152,10 @@ FocusScope {
                 }
             }
         }
-        Row {
+        Flow {
             id: filters
             visible: !!root.search
-            anchors { left: parent.left; top: tabs.bottom; margins: 8; leftMargin: 12 }
+            anchors { left: parent.left; right: parent.right; top: tabs.bottom; margins: 8; leftMargin: 12 }
             spacing: 8
             component Small: LookField { width: 64; onTextChanged: root.read(); validator: DoubleValidator { bottom: 0 } }
             component Label: Text { textFormat: Text.PlainText; height: Look.control; verticalAlignment: Text.AlignVCenter; color: Look.dim; font.pixelSize: Look.textSize - 1 }

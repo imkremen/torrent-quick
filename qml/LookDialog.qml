@@ -31,6 +31,8 @@ Popup {
     modal: true
     onOpened: problem = ""
     focus: true
+    // A click beside it must not throw away what somebody has typed.
+    closePolicy: refuse ? Popup.CloseOnEscape : Popup.CloseOnEscape | Popup.CloseOnPressOutside
     padding: 20
 
     Overlay.modal: Rectangle { color: Qt.rgba(0, 0, 0, 0.4) }

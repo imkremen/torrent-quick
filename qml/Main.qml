@@ -147,9 +147,8 @@ ApplicationWindow {
     /** Keeps how the window looks for the next start. */
     function remember() {
         memory.setValue("table", table.layout())
-        if (details.visible)
-            details.heights = Object.assign({}, details.heights, { [details.page === "about" ? "about" : "files"]: Math.round(details.height) })
-        memory.setValue("details", { page: details.page, heights: details.heights })
+        memory.setValue("details", { page: details.page, height: Math.round(details.SplitView.preferredHeight), period: details.speedPeriod, shown: Array.from(details.speedShown) })
+        memory.setValue("articleHeight", news.readerHeight())
         if (visibility === Window.Windowed)
             memory.setValue("place", { x: x, y: y, width: width, height: height, maximized: false })
         else if (visibility === Window.Maximized)
@@ -158,10 +157,15 @@ ApplicationWindow {
     function restore() {
         table.setLayout(memory.value("table"))
         const kept = memory.value("details")
-        if (kept?.heights?.about > 0 && kept.heights.files > 0) {
-            details.heights = kept.heights
-            details.page = kept.page ?? (kept.files ? "files" : "about")
+        // Version 0.1 kept two heights, of which this one was for most pages.
+        const tall = kept?.height ?? kept?.heights?.files
+        if (tall > 0)
+            details.firstHeight = tall
+        if (kept?.period > 0 && kept.shown?.length !== undefined) {
+            details.speedPeriod = kept.period
+            details.speedShown = Array.from(kept.shown)
         }
+        details.page = kept?.page ?? details.page
         const place = memory.value("place")
         if (place?.width >= minimumWidth && place.height >= minimumHeight) {
             width = place.width
@@ -272,7 +276,7 @@ ApplicationWindow {
             onTextChanged: {
                 if (window.view === "feeds")
                     news.filter = text
-                else
+                else if (window.view === "torrents")
                     window.engine.list.torrents.search = text
             }
         }
@@ -350,7 +354,7 @@ ApplicationWindow {
         SplitView {
             anchors { fill: parent; leftMargin: 1; topMargin: 1 }
             orientation: Qt.Vertical
-            handle: Rectangle { implicitHeight: 5; color: SplitHandle.hovered || SplitHandle.pressed ? Look.accent : Look.window }
+            handle: Rectangle { objectName: "detailsHandle"; implicitHeight: 5; color: SplitHandle.hovered || SplitHandle.pressed ? Look.accent : Look.window }
 
             TorrentTable {
                 id: table
@@ -368,7 +372,7 @@ ApplicationWindow {
                 objectName: "details"
                 engine: window.engine
                 visible: window.engine.list.selection.count > 0
-                SplitView.preferredHeight: page === "about" ? heights.about : heights.files
+                SplitView.preferredHeight: firstHeight
                 SplitView.minimumHeight: 80
             }
         }
@@ -382,13 +386,14 @@ ApplicationWindow {
         Rectangle { width: parent.width; height: 1; color: Look.line }
         Text {
             textFormat: Text.PlainText
-            x: 20
-            anchors.verticalCenter: parent.verticalCenter
+            anchors { left: parent.left; leftMargin: 20; right: facts.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
+            elide: Text.ElideRight
             text: (window.engine.paused ? qsTr("Everything is paused") + "  ·  " : "") + qsTr("%1 shown, %2 selected").arg(window.engine.list.torrents.shown).arg(window.engine.list.selection.count)
             color: Look.dim
             font.pixelSize: Look.textSize - 1
         }
         Row {
+            id: facts
             anchors { right: parent.right; rightMargin: 16; verticalCenter: parent.verticalCenter }
             spacing: 6
             component Fact: Text { anchors.verticalCenter: parent?.verticalCenter; rightPadding: 10; color: Look.dim; font.pixelSize: Look.textSize - 1; textFormat: Text.PlainText }
@@ -399,8 +404,8 @@ ApplicationWindow {
                 text: [now.state === 0 ? qsTr("Not connected") : now.state === 1 ? qsTr("Not reachable from outside") : "", now.nodes >= 0 ? qsTr("DHT: %1").arg(now.nodes) : ""].filter(one => one).join("  ·  ")
             }
             // Read again with every update, as the speeds are.
-            Fact { visible: window.kept("ownAddress", false) && !!text; text: window.engine.list.down, window.engine.ownAddress() }
-            Fact { visible: window.kept("freeSpace", false) && !!free; readonly property string free: window.engine.list.down, window.engine.freeSpace(); text: qsTr("%1 free").arg(free) }
+            Fact { visible: status.width > 940 && window.kept("ownAddress", false) && !!text; text: window.engine.list.down, window.engine.ownAddress() }
+            Fact { visible: status.width > 780 && window.kept("freeSpace", false) && !!free; readonly property string free: window.engine.list.down, window.engine.freeSpace(); text: qsTr("%1 free").arg(free) }
             ToolAction {
                 objectName: "slow"
                 anchors.verticalCenter: parent.verticalCenter
@@ -589,7 +594,13 @@ ApplicationWindow {
         property string setting
         property var does: () => {}
 
+        property var waiting: []
+
         function ask(kept: string, what: string, yes: string, action: var) {
+            if (visible) {
+                waiting.push([kept, what, yes, action])
+                return
+            }
             setting = kept
             title = what
             accept = yes
@@ -597,7 +608,11 @@ ApplicationWindow {
             never.checked = false
             open()
         }
-        onClosed: table.forceActiveFocus()
+        onClosed: {
+            table.forceActiveFocus()
+            if (waiting.length > 0)
+                Qt.callLater((...one) => question.ask(...one), ...waiting.shift())
+        }
         onAccepted: {
             if (never.checked)
                 window.memory.setValue(setting, false)

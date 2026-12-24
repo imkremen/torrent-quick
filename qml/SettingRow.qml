@@ -24,6 +24,8 @@ Column {
     function textOf(value: var): string {
         if (setting.kind !== "number" && setting.kind !== "real")
             return value ?? ""
+        if (Number.isNaN(value))
+            return ""
         return setting.optional && !(value >= 0) ? "" : String(Math.round(value * 1000) / 1000).replace(".", Qt.locale().decimalPoint)
     }
 
@@ -76,7 +78,8 @@ Column {
                 objectName: row.setting.key
                 anchors { left: parent.left; leftMargin: row.nameWidth + 8; verticalCenter: parent.verticalCenter }
                 width: parent.counts ? 104 : row.setting.kind === "time" ? 70 : parent.width - x - (parent.chooses ? choose.width + 8 : 0)
-                text: row.textOf(row.setting.value)
+                // Not a binding, which would put right a number that is still being typed.
+                Component.onCompleted: text = row.textOf(row.value)
                 echoMode: row.setting.kind === "secret" ? TextInput.Password : TextInput.Normal
                 horizontalAlignment: parent.counts ? Text.AlignRight : Text.AlignLeft
                 placeholderText: row.setting.optional ? qsTr("none") : ""
@@ -132,7 +135,7 @@ Column {
                 name: row.setting.name
                 width: parent.width
                 height: 84
-                text: row.setting.value ?? ""
+                Component.onCompleted: text = row.value ?? ""
                 area.objectName: row.setting.key
                 onTextChanged: if (text !== row.value) row.edited(row.setting.key, text)
             }

@@ -27,7 +27,18 @@ Item {
 
     function add() { adding.open() }
 
-    onKindChanged: table.chosen = []
+    // Each kind has columns of its own, and so an order of its own.
+    property var orders: ({})
+    property string kindBefore: kind
+    onKindChanged: {
+        orders[kindBefore] = [table.by, table.descending]
+        kindBefore = kind
+        const [by, descending] = orders[kind] ?? [0, false]
+        table.by = by
+        table.descending = descending
+        table.chosen = []
+        table.toStart()
+    }
 
     InfoTable {
         id: table

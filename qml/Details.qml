@@ -9,7 +9,12 @@ Item {
     property var torrent: ({})
     /** about, trackers, peers, webSeeds, speed or files */
     property string page: "about"
-    property var heights: ({ about: 170, files: 300 })
+    /** At the beginning; from then on it is where somebody has moved it, whatever the page. */
+    property int firstHeight: 240
+
+    /** What the page of speeds shows. */
+    property int speedPeriod: 300
+    property var speedShown: [0, 1]
 
     function refresh() {
         torrent = engine.list.details(engine.list.selection.currentRow)
@@ -55,6 +60,7 @@ Item {
     Rectangle { width: parent.width; height: 1; color: Look.line }
 
     Text {
+            visible: width >= 60 // else the line in the list has to do
         id: title
         anchors { left: parent.left; right: tabs.left; top: parent.top; margins: 16; topMargin: 12 }
         text: details.engine.list.selection.count > 1 ? qsTr("%1 torrents selected; the last one:  %2").arg(details.engine.list.selection.count).arg(details.torrent.name ?? "") : details.torrent.name ?? ""
@@ -94,12 +100,16 @@ Item {
     }
     component Page: Loader {
         required property string page
+        property bool now: details.page === page
         anchors { left: parent.left; right: parent.right; top: track.bottom; topMargin: 8; bottom: parent.bottom; bottomMargin: 4 }
-        active: details.page === page
-        visible: active
+        // Made when it is looked at for the first time; then it stays as somebody has left it.
+        active: false
+        visible: now
+        onNowChanged: active = active || now
+        Component.onCompleted: active = now
     }
     Page { page: "about"; anchors { leftMargin: 16; rightMargin: 4; topMargin: 12 } sourceComponent: About { engine: details.engine; torrent: details.torrent } }
-    Page { page: "speed"; sourceComponent: Speed { engine: details.engine } }
+    Page { page: "speed"; sourceComponent: Speed { engine: details.engine; Component.onCompleted: { period = details.speedPeriod; shown = details.speedShown } onPeriodChanged: details.speedPeriod = period; onShownChanged: details.speedShown = shown } }
     Page { page: "files"; sourceComponent: Files { engine: details.engine } }
-    Page { page: details.page; active: ["trackers", "peers", "webSeeds"].includes(page); sourceComponent: Lines { engine: details.engine; kind: details.page } }
+    Page { id: listed; page: details.page; now: ["trackers", "peers", "webSeeds"].includes(page); sourceComponent: Lines { engine: details.engine; kind: listed.now ? details.page : kind } }
 }

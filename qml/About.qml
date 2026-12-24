@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 /** Pieces and everything known about a torrent. */
 Flickable {
     id: root
+    objectName: "aboutPage"
 
     required property Engine engine
     required property var torrent
@@ -42,29 +43,34 @@ Flickable {
             rowSpacing: 7
 
             Repeater {
-                model: root.torrent.fields ?? []
+                model: root.torrent.fields?.length ?? 0 // the number only, so that nothing is made anew every second
 
                 Row {
-                    required property var modelData
+                    id: fact
+                    required property int index
+                    readonly property var modelData: root.torrent.fields?.[index] ?? ["", ""]
                     width: root.nameWidth + root.valueWidth + 18
                     spacing: 8
-                    Text { textFormat: Text.PlainText; width: root.nameWidth; text: modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
-                    Text { width: root.valueWidth; text: modelData[1]; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+                    Text { textFormat: Text.PlainText; width: root.nameWidth; text: fact.modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+                    Text { width: root.valueWidth; text: fact.modelData[1]; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
                 }
             }
         }
         Repeater {
-            model: root.torrent.wide ?? []
+            model: root.torrent.wide?.length ?? 0
 
             Row {
-                required property var modelData
+                id: wideFact
+                required property int index
+                readonly property var modelData: root.torrent.wide?.[index] ?? ["", ""]
                 width: inside.width
                 spacing: 8
-                Text { textFormat: Text.PlainText; width: root.nameWidth; text: modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
+                Text { textFormat: Text.PlainText; width: root.nameWidth; text: wideFact.modelData[0]; color: Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
                 TextEdit {
-                    Accessible.name: modelData[0]
+                    objectName: "detail"
+                    Accessible.name: wideFact.modelData[0]
                     width: parent.width - root.nameWidth - 8
-                    text: modelData[1]
+                    text: wideFact.modelData[1]
                     textFormat: TextEdit.PlainText
                     readOnly: true
                     selectByMouse: true

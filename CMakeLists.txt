@@ -39,7 +39,7 @@ qt_add_qml_module(window
     SOURCES
         src/torrent.h
         src/torrentmodel.h src/torrentmodel.cpp
-        src/rowselection.h src/rowselection.cpp
+        src/rows.h src/rowselection.h src/rowselection.cpp
         src/filemodel.h src/filemodel.cpp
         src/speed.h src/speed.cpp
         src/piecebar.h src/piecebar.cpp

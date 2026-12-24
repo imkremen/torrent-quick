@@ -123,8 +123,11 @@ void TorrentList::readFilesAgain()
 
 void TorrentList::refreshFiles()
 {
+    // They stay while something else is looked at, with the folders somebody has opened.
+    if (m_followed != u"files" && !m_filesStale)
+        return;
     const int row = m_selection.currentRow();
-    const int id = (m_followed == u"files") && m_selection.count() > 0 && row >= 0 && row < m_model.rowCount() ? m_model.at(row).id : 0;
+    const int id = m_selection.count() > 0 && row >= 0 && row < m_model.rowCount() ? m_model.at(row).id : 0;
     const QList<TorrentFileState> states = id ? fileStatesOf(id) : QList<TorrentFileState>();
     // The files of a magnet link come later than the torrent.
     if (id != m_filesOf || m_filesStale || states.size() != m_files.files())

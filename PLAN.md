@@ -49,6 +49,8 @@ Tried only by programs, never by a person: sleeping and switching off, letters, 
 
 ## To remember
 
+- Other clients see this one as qBittorrent, since the engine says so.
+- When the program is killed, the progress of up to the last hour is lost and downloaded again; “Save the state every” in the settings makes that shorter.
 - The tests make their torrents without `lt::set_piece_hashes` too, and with whole pieces per file.
 - A field for a password has no name for screen readers in Qt, so it stands in the description, which Qt tells from 6.12 on; `Accessible.name` set where a control is used does not win over the one inside the control.
 - libtorrent 2.1.3 of MSYS2 mixes two kinds of threads: Boost.Asio's timer thread is started as `win_thread` in one part of it and waited for with `pthread_join` in another, so memory is freed under a running thread. Under load 5 of 8 runs of the test that opens and closes the engine often crashed; `src/threads.cpp` makes it wait, and then none of 32 did. `lt::set_piece_hashes` crashed for the same reason. It can go when the package is built right.

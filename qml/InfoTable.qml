@@ -49,7 +49,17 @@ FocusScope {
         list.positionViewAtIndex(row, ListView.Contain)
     }
 
-    readonly property real wholeWidth: columns.reduce((sum, one) => sum + one.width, 0)
+    /** Whoever has pulled at the edge of a title is right; else the title has to fit. */
+    property var ownWidths: ({})
+    readonly property var widths: columns.map(one => ownWidths[one.title] ?? Math.max(one.width, Math.ceil(measure.advanceWidth(one.title)) + 28))
+    readonly property real wholeWidth: widths.reduce((sum, one) => sum + one, 0)
+    FontMetrics { id: measure; font { pixelSize: Look.textSize - 1; weight: Font.DemiBold } }
+
+    /** For other lines than before. */
+    function toStart() {
+        list.contentX = 0
+        list.positionViewAtBeginning()
+    }
 
     Item {
         id: header
@@ -65,7 +75,7 @@ FocusScope {
                     required property int index
                     required property var modelData
                     readonly property bool ordered: root.by === index
-                    width: modelData.width
+                    width: root.widths[index] ?? 0
                     height: header.height
                     focusPolicy: Qt.NoFocus
                     text: modelData.title
@@ -87,6 +97,20 @@ FocusScope {
                         elide: Text.ElideRight
                     }
                     Glyph { visible: title.ordered; anchors { right: parent.right; rightMargin: 4; verticalCenter: parent.verticalCenter } size: 11; name: root.descending ? "go-down" : "go-up" }
+                    Rectangle { anchors { right: parent.right; verticalCenter: parent.verticalCenter } width: edge.pressed ? 2 : 1; height: 16; color: edge.pressed ? Look.accent : Look.line }
+                    MouseArea {
+                        id: edge
+                        property real start
+                        property real from
+                        anchors { right: parent.right; top: parent.top; bottom: parent.bottom }
+                        width: 8
+                        cursorShape: Qt.SplitHCursor
+                        preventStealing: true
+                        function set(width: real) { root.ownWidths = Object.assign({}, root.ownWidths, { [title.modelData.title]: width }) }
+                        onPressed: mouse => { from = mapToItem(header, mouse.x, 0).x; start = title.width }
+                        onPositionChanged: mouse => set(Math.max(40, start + mapToItem(header, mouse.x, 0).x - from))
+                        onDoubleClicked: set(undefined)
+                    }
                 }
             }
         }
@@ -95,8 +119,8 @@ FocusScope {
     ListView {
         id: list
         anchors { left: header.left; right: header.right; top: header.bottom; bottom: parent.bottom }
-        // The number only, so that the lines stay when what they show changes.
-        model: root.ordered.length
+        // The number only, so that the lines stay when what they show changes, and the place when lines come and go.
+        model: Rows { count: root.ordered.length }
         contentWidth: Math.max(width, root.wholeWidth)
         flickableDirection: Flickable.HorizontalAndVerticalFlick
         boundsBehavior: Flickable.StopAtBounds
@@ -132,7 +156,7 @@ FocusScope {
                     Text {
                         required property int index
                         required property var modelData
-                        width: modelData.width
+                        width: root.widths[index] ?? 0
                         height: row.height
                         leftPadding: 8
                         rightPadding: 8

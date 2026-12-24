@@ -68,6 +68,7 @@ LookDialog {
         refresh()
         fill()
     }
+    onAboutToHide: { later.stop(); store() }
     Timer { id: later; interval: 500; onTriggered: root.store() }
 
     Text {

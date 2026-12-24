@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic
 /** The speeds of all torrents together, as a graph. */
 Item {
     id: root
+    objectName: "speedPage"
 
     required property Engine engine
     property int period: 300
@@ -25,10 +26,12 @@ Item {
         Accessible.role: Accessible.Chart
         Accessible.name: qsTr("Speeds: %1 down, %2 up").arg(root.engine.list.down).arg(root.engine.list.up)
     }
+    FontMetrics { id: measure; font.pixelSize: Look.textSize }
     Flickable {
         id: legend
         anchors { right: parent.right; rightMargin: 4; top: parent.top; bottom: parent.bottom }
-        width: 150
+        // As wide as the longest name with its tick and its colour needs, if there is room.
+        width: Math.min(root.width * 0.35, Math.max(...root.names.map(name => measure.advanceWidth(name))) + 28 + 28 + 14)
         contentHeight: entries.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
@@ -36,6 +39,7 @@ Item {
         Column {
             id: entries
             width: parent.width - 12
+            spacing: 8
             LookButton {
                 width: parent.width
                 text: root.periods.find(one => one[0] === root.period)?.[1] ?? ""
@@ -43,13 +47,13 @@ Item {
                 onClicked: periods.popup(this, 0, height)
                 Glyph { anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } size: 11; name: "chevron" }
             }
-            Item { width: 1; height: 6 }
             Repeater {
                 model: root.names
                 LookCheck {
                     required property int index
                     required property string modelData
                     width: entries.width
+                    rightPadding: 22 // for the colour
                     text: modelData
                     checked: root.shown.includes(index)
                     onToggled: root.shown = checked ? root.shown.concat([index]) : root.shown.filter(one => one !== index)

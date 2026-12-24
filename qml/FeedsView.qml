@@ -53,6 +53,7 @@ FocusScope {
             failed(qsTr("There is no torrent in this article"))
         feeds.markRead(ids)
     }
+    function readerHeight(): int { return Math.round(reader.SplitView.preferredHeight) }
     function askForRules() { rules.open() }
 
     onVisibleChanged: read()
@@ -184,16 +185,17 @@ FocusScope {
                 }
             }
             Rectangle {
+                id: reader
                 visible: !!root.article
-                SplitView.preferredHeight: 230
+                SplitView.preferredHeight: root.memory.value("articleHeight", 230)
                 SplitView.minimumHeight: 100
                 color: Look.window
                 Item {
                     id: top
                     anchors { left: parent.left; right: parent.right; top: parent.top; margins: 12 }
-                    height: Look.control + 14
-                    Text { id: title; anchors { left: parent.left; right: does.left; rightMargin: 10 } text: root.article?.title ?? ""; textFormat: Text.PlainText; color: Look.text; font { pixelSize: Look.textSize + 1; weight: Font.DemiBold } elide: Text.ElideRight }
-                    Text { anchors { left: parent.left; top: title.bottom; topMargin: 3 } text: [root.article?.date, root.article?.author].filter(one => one).join("  ·  "); textFormat: Text.PlainText; color: Look.dim; font.pixelSize: Look.textSize - 1 }
+                    height: Math.max(Look.control + 14, title.height + written.height + 11)
+                    Text { id: title; anchors { left: parent.left; right: does.left; rightMargin: 10 } text: root.article?.title ?? ""; textFormat: Text.PlainText; color: Look.text; font { pixelSize: Look.textSize + 1; weight: Font.DemiBold } wrapMode: Text.Wrap; maximumLineCount: 3; elide: Text.ElideRight }
+                    Text { id: written; anchors { left: parent.left; right: does.left; rightMargin: 10; top: title.bottom; topMargin: 3 } wrapMode: Text.Wrap; maximumLineCount: 2; elide: Text.ElideRight; text: [root.article?.date, root.article?.author].filter(one => one).join("  ·  "); textFormat: Text.PlainText; color: Look.dim; font.pixelSize: Look.textSize - 1 }
                     Row {
                         id: does
                         anchors.right: parent.right

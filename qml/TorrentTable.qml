@@ -9,8 +9,11 @@ FocusScope {
     required property Engine engine
     readonly property RowSelection selection: engine.list.selection
     readonly property TorrentModel torrents: engine.list.torrents
-    readonly property var usualWidths: [300, 86, 130, 110, 84, 80, 100, 100, 92, 64, 96, 130
+    // As the titles are in English; longer ones get the room they need.
+    readonly property var leastWidths: [300, 86, 130, 110, 84, 80, 100, 100, 92, 64, 96, 130
         , 64, 86, 120, 130, 130, 240, 110, 110, 100, 100, 120, 110, 100, 110, 220, 220, 100, 84, 140, 110, 100, 90, 280, 280, 110, 70]
+    readonly property var usualWidths: leastWidths.map((width, column) => Math.max(width, Math.ceil(measure.advanceWidth(torrents.title(column))) + 33))
+    FontMetrics { id: measure; font { pixelSize: Look.textSize - 1; weight: Font.DemiBold } }
     readonly property var usuallyHidden: usualWidths.map((width, column) => column === 9 || column >= 12)
     property var hidden: usuallyHidden.slice() // by column
     property var widths: usualWidths.slice() // by column, also of hidden ones
@@ -233,6 +236,17 @@ FocusScope {
 
         anchors { fill: parent; topMargin: root.headerHeight + 1 }
         clip: true
+
+        // The panel below may come to lie over the row that has just been clicked. That is moved up a little later:
+        // at once, the second click of two would meet another row.
+        property real before: 0
+        onHeightChanged: {
+            const foot = (root.selection.currentRow + 1) * Look.row - table.contentY
+            if (height < before && foot > height && foot <= before + Look.row && root.selection.count > 0)
+                uncover.restart()
+            before = height
+        }
+        Timer { id: uncover; interval: Application.styleHints.mouseDoubleClickInterval; onTriggered: root.show(root.selection.currentRow) }
 
         // The grounds of rows reach over the whole width, so they lie under the table and not in its cells.
         // There are only as many as fit on the screen; they change their row while the list is scrolled.

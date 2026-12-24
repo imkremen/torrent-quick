@@ -45,6 +45,8 @@ FocusScope {
             required property int tick
             required property int priority
             required property string priorityName
+            // Where there is little room the name is what matters.
+            readonly property bool bars: !root.fresh && width >= 540
             readonly property bool current: ListView.isCurrentItem && list.activeFocus
 
             width: ListView.view.width
@@ -107,8 +109,9 @@ FocusScope {
             Text {
                 textFormat: Text.PlainText
                 id: size
-                anchors { right: root.fresh ? priority.left : track.left; rightMargin: 16 }
-                width: 80
+                anchors { right: line.bars ? track.left : priority.left; rightMargin: 16 }
+                visible: line.width >= 360
+                width: visible ? 80 : 0
                 height: parent.height
                 text: line.size
                 color: Look.text
@@ -118,7 +121,7 @@ FocusScope {
             }
             Rectangle {
                 id: track
-                visible: !root.fresh
+                visible: line.bars
                 anchors { right: percent.left; rightMargin: 6; verticalCenter: parent.verticalCenter }
                 width: 70
                 height: 4
@@ -135,7 +138,7 @@ FocusScope {
                 textFormat: Text.PlainText
                 id: percent
                 anchors { right: priority.left; rightMargin: 16 }
-                visible: !root.fresh
+                visible: line.bars
                 width: 46
                 height: parent.height
                 text: line.percent

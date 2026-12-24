@@ -48,7 +48,7 @@ ListView {
             engine.list.torrents.filter = lines[next].at
     }
 
-    model: lines.length
+    model: Rows { count: filters.lines.length }
     interactive: contentHeight > height
     clip: interactive
     boundsBehavior: Flickable.StopAtBounds
