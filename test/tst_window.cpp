@@ -1794,34 +1794,45 @@ private slots:
         QVERIFY(m_demo->takeoverWanted().isEmpty());
     }
 
-    void ukrainianIsComplete()
+    void languagesAreComplete()
     {
-        QXmlStreamReader words {QByteArray()};
-        QFile file {QStringLiteral(SOURCE_FOLDER "/i18n/torrent-quick_uk.ts")};
-        QVERIFY(file.open(QIODevice::ReadOnly));
-        words.setDevice(&file);
-        QString source;
-        int count = 0;
-        while (words.readNextStartElement() || !words.atEnd())
+        const QStringList files = QDir(QStringLiteral(SOURCE_FOLDER "/i18n")).entryList({u"torrent-quick_*.ts"_s});
+        QVERIFY(!files.isEmpty());
+        for (const QString &name : files)
         {
-            if (words.name() == u"source")
-                source = words.readElementText();
-            else if (words.name() == u"translation" && words.isStartElement())
+            QFile file {QStringLiteral(SOURCE_FOLDER "/i18n/") + name};
+            QVERIFY(file.open(QIODevice::ReadOnly));
+            QXmlStreamReader words {&file};
+            QString source;
+            int count = 0;
+            while (words.readNextStartElement() || !words.atEnd())
             {
-                QVERIFY2(!words.attributes().hasAttribute(u"type"_s), qPrintable(source));
-                const QString translation = words.readElementText();
-                QVERIFY2(!translation.trimmed().isEmpty(), qPrintable(source));
-                for (int i = 1; i < 5; ++i)
-                    QVERIFY2(source.contains(u'%' + QString::number(i)) == translation.contains(u'%' + QString::number(i)), qPrintable(source));
-                ++count;
+                if (words.name() == u"source")
+                    source = words.readElementText();
+                else if (words.name() == u"translation" && words.isStartElement())
+                {
+                    const QString where = name + u": "_s + source;
+                    QVERIFY2(!words.attributes().hasAttribute(u"type"_s), qPrintable(where));
+                    const QString translation = words.readElementText();
+                    QVERIFY2(!translation.trimmed().isEmpty(), qPrintable(where));
+                    for (int i = 1; i < 5; ++i)
+                        QVERIFY2(source.contains(u'%' + QString::number(i)) == translation.contains(u'%' + QString::number(i)), qPrintable(where));
+                    ++count;
+                }
             }
+            QVERIFY2(count > 1000, qPrintable(name));
         }
-        QVERIFY(count > 1000);
+        // Each has a name of its own to be chosen by.
+        QSet<QString> names;
+        const QVariantList all = Languages::all();
+        for (const QVariant &one : all)
+            names.insert(one.toMap().value(u"text"_s).toString());
+        QCOMPARE(names.size(), files.size() + 2); // and English, and the one of the system
+        QVERIFY(names.contains(u"Українська"_s));
     }
 
     void everythingSpeaksUkrainian()
     {
-        QCOMPARE(Languages::all().last().toMap().value(u"text"_s).toString(), u"Українська"_s);
         cleanup();
         Languages::use(u"uk"_s);
         const auto back = qScopeGuard([] { Languages::use(u"en"_s); });
@@ -1856,6 +1867,8 @@ private slots:
         QTest::addColumn<QString>("scheme");
         QTest::addColumn<QString>("language");
         QTest::addColumn<QSize>("size");
+        // All the others take long: named here when their words have changed, as "fr,ja".
+        const QByteArrayList languages = qEnvironmentVariable("TORRENT_QUICK_LANGUAGES", u"en,uk"_s).toLatin1().split(',');
         for (const auto *look : {"fluent", "mac", "plain"})
         {
             for (const auto *scheme : {"dark", "light"})
@@ -1863,10 +1876,10 @@ private slots:
                 // The colours change nothing of the places; both are for looking at by eye.
                 if (scheme == "light"_L1 && !qEnvironmentVariableIsSet("TORRENT_QUICK_SHOTS"))
                     continue;
-                for (const auto *language : {"en", "uk"})
+                for (const QByteArray &language : languages)
                 {
                     for (const QSize size : {QSize(1100, 700), QSize(640, 400)})
-                        QTest::addRow("%s-%s-%s-%d", look, scheme, language, size.width()) << QString::fromLatin1(look) << QString::fromLatin1(scheme) << QString::fromLatin1(language) << size;
+                        QTest::addRow("%s-%s-%s-%d", look, scheme, language.constData(), size.width()) << QString::fromLatin1(look) << QString::fromLatin1(scheme) << QString::fromLatin1(language) << size;
                 }
             }
         }
