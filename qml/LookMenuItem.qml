@@ -11,7 +11,7 @@ MenuItem {
     property bool ticks: checkable
 
     implicitHeight: visible ? Look.row : 0
-    implicitWidth: 200
+    implicitWidth: Math.ceil(implicitContentWidth) + leftPadding + rightPadding
     leftPadding: ticks ? 30 : 12
     rightPadding: 12
     font.pixelSize: Look.textSize

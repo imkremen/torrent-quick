@@ -29,7 +29,7 @@ TextField {
         radius: Look.buttonRadius
         color: Look.field
         border.width: field.activeFocus && Look.name !== "fluent" ? 2 : 1
-        border.color: field.activeFocus && Look.name !== "fluent" ? Look.accent : Look.line
+        border.color: field.activeFocus && Look.name !== "fluent" ? Look.accent : Look.name === "fluent" ? Look.line : Look.outline
 
         // Windows marks a field with a line at its foot.
         Rectangle {

@@ -58,7 +58,7 @@ LookDialog {
             id: table
             objectName: "journalLines"
             anchors { fill: parent; margins: 1 }
-            columns: root.kind === "messages" ? [{ title: qsTr("Time"), width: 150 }, { title: qsTr("Kind"), width: 90 }, { title: qsTr("Message"), width: Math.max(500, width - 260) }]
+            columns: root.kind === "messages" ? [{ title: qsTr("Time"), width: 150 }, { title: qsTr("Kind"), width: 120 }, { title: qsTr("Message"), width: Math.max(500, width - 290) }]
                 : [{ title: qsTr("Time"), width: 150 }, { title: qsTr("Address"), width: 260 }, { title: qsTr("Why"), width: Math.max(300, width - 430) }]
             by: 0
             descending: true

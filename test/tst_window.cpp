@@ -1212,11 +1212,14 @@ private slots:
                 QRectF seen = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
                 bool scrolls = false;
                 bool listed = false;
+                bool entry = false; // of a menu, which is a list too
                 for (QQuickItem *over = item->parentItem(); over; over = over->parentItem())
                 {
                     scrolls = scrolls || over->inherits("QQuickFlickable") || over->clip();
                     listed = listed || over->inherits("QQuickListView") || over->inherits("QQuickTableView");
+                    entry = entry || over->inherits("QQuickMenuItem");
                 }
+                listed = listed && !entry;
                 const auto say = [&](const QString &what) { wrong.append(u"%1: \"%2\" %3"_s.arg(where, text.left(70), what)); };
                 listed = listed || text.contains(name(2)); // names of torrents are as long as they are
                 if (!listed && item->property("truncated").toBool())
@@ -1254,6 +1257,16 @@ private slots:
             check(name);
             QMetaObject::invokeMethod(dialog, "close");
             QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        for (const QString &name : {u"moreMenu"_s, u"torrentMenu"_s, u"groupMenu"_s, u"articleMenu"_s, u"feedMenu"_s, u"foundMenu"_s})
+        {
+            QObject *menu = m_window->findChild<QObject *>(name);
+            QVERIFY2(menu, qPrintable(name));
+            QMetaObject::invokeMethod(menu, "open");
+            QTest::qWait(60);
+            check(name);
+            QMetaObject::invokeMethod(menu, "close");
+            QTRY_VERIFY(!menu->property("visible").toBool());
         }
         for (const QString &view : {u"viewFeeds"_s, u"viewSearch"_s})
         {

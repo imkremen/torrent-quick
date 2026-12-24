@@ -27,7 +27,7 @@ QtObject {
             light: { window: "#F2F2F4", list: "#FFFFFF", bar: "#F6F6F8", text: "#1E1E20", dim: "#67676D", line: "#DCDCE0", outline: "#C4C4CA", field: "#FFFFFF", accent: "#0075C4", raised: "#F8F8FA" }
         },
         plain: {
-            dark: { window: "#242428", list: "#1D1D20", bar: "#2C2C31", text: "#F2F2F4", dim: "#AEAEB4", line: "#3D3D43", outline: "#5C5C63", field: "#35353A", accent: "#3584E4", raised: "#36363B" },
+            dark: { window: "#242428", list: "#1D1D20", bar: "#2C2C31", text: "#F2F2F4", dim: "#AEAEB4", line: "#3D3D43", outline: "#5C5C63", field: "#35353A", accent: "#2D74D2", raised: "#36363B" },
             light: { window: "#F4F4F5", list: "#FFFFFF", bar: "#FAFAFB", text: "#232326", dim: "#62626A", line: "#DEDEE2", outline: "#C0C0C6", field: "#FFFFFF", accent: "#2A6FC4", raised: "#FFFFFF" }
         }
     })
