@@ -30,6 +30,9 @@ FocusScope {
         return own.concat(others)
     }
 
+    /** Where a menu for the current line belongs when the keyboard asks for it. */
+    readonly property Item markOfCurrent: mark
+
     signal menuWanted
     signal opened(id: string)
 
@@ -66,6 +69,39 @@ FocusScope {
         anchors { left: parent.left; right: parent.right; top: parent.top; leftMargin: 8; rightMargin: 8 }
         height: Look.row
         clip: true
+        property int at: 0
+        activeFocusOnTab: true
+        onActiveFocusChanged: {
+            if (activeFocus)
+                at = root.by
+            else
+                focus = false // so that the table is given to the lines, not to this
+        }
+        function go(to: int) {
+            at = Math.max(0, Math.min(root.columns.length - 1, to))
+            const left = root.widths.slice(0, at).reduce((sum, one) => sum + one, 0)
+            list.contentX = Math.max(0, Math.min(left, Math.max(list.contentX, left + root.widths[at] - list.width)))
+        }
+        function order(column: int) {
+            root.descending = root.by === column ? !root.descending : !!root.columns[column].numeric
+            root.by = column
+        }
+        Keys.onPressed: event => {
+            const by = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1 })[event.key]
+            if (by && event.modifiers & Qt.ShiftModifier)
+                root.ownWidths = Object.assign({}, root.ownWidths, { [root.columns[at].title]: Math.max(40, root.widths[at] + by * 16) })
+            else if (by)
+                go(at + by)
+            else if (event.key === Qt.Key_Home || event.key === Qt.Key_End)
+                go(event.key === Qt.Key_Home ? 0 : root.columns.length - 1)
+            else if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key))
+                order(at)
+            else if (event.key === Qt.Key_Down)
+                list.forceActiveFocus(Qt.TabFocusReason)
+            else
+                return
+            event.accepted = true
+        }
         Row {
             x: -list.contentX
             Repeater {
@@ -80,11 +116,8 @@ FocusScope {
                     focusPolicy: Qt.NoFocus
                     text: modelData.title
                     Accessible.role: Accessible.ColumnHeader
-                    onClicked: {
-                        root.descending = ordered ? !root.descending : !!modelData.numeric
-                        root.by = index
-                    }
-                    background: Rectangle { radius: Look.radius; color: title.hovered ? Look.hover : "transparent" }
+                    onClicked: header.order(index)
+                    background: Rectangle { radius: Look.radius; color: title.hovered ? Look.hover : "transparent"; border { width: header.activeFocus && Look.keys && header.at === title.index ? 2 : 0; color: Look.accent } }
                     contentItem: Text {
                         textFormat: Text.PlainText
                         leftPadding: 8
@@ -191,15 +224,38 @@ FocusScope {
                     root.opened(root.ordered[at].id)
             }
         }
+        // Where the keyboard is, also when that line is not chosen.
+        Rectangle {
+            id: mark
+            readonly property bool known: root.current >= 0 && root.current < list.count
+            parent: list
+            z: 2
+            y: known ? root.current * Look.row - list.contentY + list.originY : 0
+            width: parent.width
+            height: known ? Look.row : Math.min(parent.height, Look.row)
+            visible: list.activeFocus && Look.keys
+            color: "transparent"
+            radius: Look.radius
+            border { width: 2; color: Look.accent }
+        }
         Keys.onPressed: event => {
-            const steps = { [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_Home]: -count, [Qt.Key_End]: count }
-            if (event.key in steps && count > 0)
-                root.choose(Math.max(0, Math.min(count - 1, root.current + steps[event.key])), false, event.modifiers & Qt.ShiftModifier)
+            const page = Math.max(1, Math.floor(height / Look.row) - 1)
+            const steps = { [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page, [Qt.Key_Home]: -count, [Qt.Key_End]: count }
+            const to = Math.max(0, Math.min(count - 1, root.current + steps[event.key]))
+            if (event.key in steps && count > 0 && event.modifiers & Qt.ControlModifier) {
+                root.current = to
+                positionViewAtIndex(to, ListView.Contain)
+            } else if (event.key in steps && count > 0)
+                root.choose(to, false, event.modifiers & Qt.ShiftModifier)
+            else if (event.key === Qt.Key_Space && root.current >= 0 && root.current < count)
+                root.choose(root.current, event.modifiers & Qt.ControlModifier, false)
+            else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right)
+                contentX = Math.max(0, Math.min(contentWidth - width, contentX + (event.key === Qt.Key_Left ? -60 : 60)))
             else if (event.matches(StandardKey.SelectAll))
                 root.chosen = root.ordered.map(one => one.id)
-            else if (event.key === Qt.Key_Menu)
+            else if (Look.menuKey(event))
                 root.menuWanted()
-            else if (event.key === Qt.Key_Return && root.current >= 0 && root.current < count)
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && root.current >= 0 && root.current < count)
                 root.opened(root.ordered[root.current].id)
             else
                 return

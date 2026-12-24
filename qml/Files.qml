@@ -24,12 +24,40 @@ FocusScope {
         highlightMoveDuration: 0
         highlightResizeDuration: 0
         reuseItems: true
-        activeFocusOnTab: true
+        activeFocusOnTab: count > 0 || activeFocus
+        onActiveFocusChanged: if (activeFocus && currentIndex < 0 && count > 0) currentIndex = 0
         ScrollBar.vertical: Bar {}
 
-        Keys.onSpacePressed: root.files.toggle(currentIndex)
-        Keys.onRightPressed: root.files.fold(currentIndex, true)
-        Keys.onLeftPressed: root.files.fold(currentIndex, false)
+        // As in every tree.
+        Keys.onPressed: event => {
+            const [row, folder, open] = [currentIndex, root.files.isFolder(currentIndex), root.files.isOpen(currentIndex)]
+            const page = Math.max(1, Math.floor(height / Look.row) - 1)
+            const to = ({ [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1, [Qt.Key_PageUp]: row - page, [Qt.Key_PageDown]: row + page })[event.key]
+            if (to !== undefined)
+                currentIndex = Math.max(0, Math.min(count - 1, to))
+            else if (row < 0)
+                return
+            else if (Look.menuKey(event))
+                menu.ask(row)
+            else if (event.key === Qt.Key_Space)
+                root.files.toggle(row)
+            else if (event.key === Qt.Key_Right && folder && !open || (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && folder)
+                root.files.fold(row, !open)
+            else if (event.key === Qt.Key_Right && folder)
+                currentIndex = row + 1
+            else if (event.key === Qt.Key_Left && open)
+                root.files.fold(row, false)
+            else if (event.key === Qt.Key_Left && root.files.parentOf(row) >= 0)
+                currentIndex = root.files.parentOf(row)
+            else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && !root.fresh)
+                root.engine.list.openFile(row)
+            else if (event.key === Qt.Key_F2 && !root.fresh) {
+                menu.row = row
+                renaming.open()
+            } else
+                return
+            event.accepted = true
+        }
 
         delegate: Item {
             id: line
@@ -59,6 +87,7 @@ FocusScope {
                 anchors { fill: parent; leftMargin: 8; rightMargin: 12; topMargin: 1; bottomMargin: 1 }
                 radius: Look.radius
                 color: line.current ? Look.marked : hover.hovered ? Look.hover : "transparent"
+                border { width: line.current && Look.keys ? 2 : 0; color: Look.accent }
             }
             HoverHandler { id: hover }
             TapHandler {
@@ -182,6 +211,7 @@ FocusScope {
 
     LookMenu {
         id: menu
+        objectName: root.fresh ? "newFileMenu" : "fileMenu"
 
         property int row: -1
 
@@ -189,7 +219,7 @@ FocusScope {
             list.forceActiveFocus()
             list.currentIndex = row
             menu.row = row
-            popup()
+            openAt(list.currentItem)
         }
 
         LookMenuItem { visible: !root.fresh; text: qsTr("Open"); onTriggered: root.engine.list.openFile(menu.row) }

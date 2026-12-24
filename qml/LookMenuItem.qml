@@ -11,6 +11,7 @@ MenuItem {
     property bool ticks: checkable
 
     implicitHeight: visible ? Look.row : 0
+    activeFocusOnTab: visible || activeFocus // else the arrows stop at entries that are not there
     implicitWidth: Math.ceil(implicitContentWidth) + leftPadding + rightPadding
     leftPadding: ticks ? 30 : 12
     rightPadding: 12

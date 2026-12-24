@@ -12,7 +12,7 @@ CheckBox {
     indicator: Tick {
         anchors.verticalCenter: parent.verticalCenter
         value: check.checked ? 2 : 0
-        focused: check.visualFocus
+        focused: check.visualFocus || (check.activeFocus && Look.keys)
     }
     contentItem: Text {
         textFormat: Text.PlainText

@@ -98,6 +98,8 @@ LookDialog {
         width: parent.width
         placeholderText: qsTr("Search in the settings")
         spoken: placeholderText
+        Keys.onReturnPressed: {} // what is looked for is shown already
+        Keys.onEnterPressed: {}
     }
     Row {
         width: parent.width
@@ -116,6 +118,12 @@ LookDialog {
             currentIndex: settings.page
             Keys.onUpPressed: settings.page = Math.max(0, settings.page - 1)
             Keys.onDownPressed: settings.page = Math.min(count - 1, settings.page + 1)
+            Keys.onPressed: event => {
+                if (event.key !== Qt.Key_Home && event.key !== Qt.Key_End)
+                    return
+                settings.page = event.key === Qt.Key_Home ? 0 : count - 1
+                event.accepted = true
+            }
             delegate: AbstractButton {
                 id: name
                 required property int index
@@ -130,7 +138,7 @@ LookDialog {
                 background: Rectangle {
                     radius: Look.radius
                     color: name.chosen ? Look.marked : name.hovered ? Look.hover : "transparent"
-                    border { width: name.chosen && names.activeFocus ? 1 : 0; color: Look.accent }
+                    border { width: name.chosen && names.activeFocus && Look.keys ? 2 : 0; color: Look.accent }
                 }
                 contentItem: Text { textFormat: Text.PlainText; leftPadding: 10; text: name.text; color: Look.text; font { pixelSize: Look.textSize; weight: name.chosen ? Font.DemiBold : Font.Normal } verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
             }
@@ -144,6 +152,8 @@ LookDialog {
             clip: true
             boundsBehavior: Flickable.StopAtBounds
             cacheBuffer: 4000 // fields keep the focus while the list moves
+            readonly property Item focused: Window.activeFocusItem
+            onFocusedChanged: Look.reveal(this, focused)
             model: settings.shown
             ScrollBar.vertical: Bar {}
             delegate: Column {

@@ -5,6 +5,9 @@ import QtQuick.Controls.Basic
 Flickable {
     id: root
     objectName: "aboutPage"
+    activeFocusOnTab: contentHeight > height || activeFocus
+    Keys.onPressed: event => Look.scroll(root, event)
+    Rectangle { parent: root; z: 2; anchors.fill: parent; visible: root.activeFocus && Look.keys; color: "transparent"; radius: Look.radius; border { width: 2; color: Look.accent } }
 
     required property Engine engine
     required property var torrent

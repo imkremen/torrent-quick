@@ -48,7 +48,7 @@ Item {
         by: 0
         lines: root.engine.list.lines
         empty: ({ trackers: qsTr("No trackers"), peers: qsTr("Nobody is connected"), webSeeds: qsTr("No web seeds") })[root.kind]
-        onMenuWanted: actions.popup()
+        onMenuWanted: actions.openAt(table.markOfCurrent)
         Keys.onDeletePressed: if (root.ids.length > 0) sure.open()
     }
     Column {

@@ -97,6 +97,23 @@ LookDialog {
                 spacing: 2
                 boundsBehavior: Flickable.StopAtBounds
                 model: root.rules.length
+                activeFocusOnTab: count > 0 || activeFocus
+                currentIndex: root.rules.findIndex(one => one.name === root.name)
+                function mark(name: string, on: bool) { root.feeds.setRule({ name: name, on: on }); root.refresh() }
+                Keys.onPressed: event => {
+                    const to = ({ [Qt.Key_Up]: currentIndex - 1, [Qt.Key_Down]: currentIndex + 1, [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1 })[event.key]
+                    if (event.key === Qt.Key_Space && root.rules[currentIndex])
+                        mark(root.name, !root.rules[currentIndex].on)
+                    else if (Look.menuKey(event))
+                        more.openAt(currentItem)
+                    else if (event.key === Qt.Key_Delete && root.rule)
+                        away.click()
+                    else if (to === undefined)
+                        return
+                    else if (to >= 0 && to < count)
+                        root.choose(root.rules[to].name)
+                    event.accepted = true
+                }
                 ScrollBar.vertical: Bar {}
                 delegate: Rectangle {
                     id: line
@@ -106,9 +123,10 @@ LookDialog {
                     height: Look.row + 4
                     radius: Look.radius
                     color: one?.name === root.name ? Look.marked : over.hovered ? Look.hover : "transparent"
+                    border { width: ListView.isCurrentItem && list.activeFocus && Look.keys ? 2 : 0; color: Look.accent }
                     HoverHandler { id: over }
                     TapHandler { onTapped: root.choose(line.one.name) }
-                    LookCheck { id: on; x: 8; anchors.verticalCenter: parent.verticalCenter; checked: line.one?.on ?? false; Accessible.name: line.one?.name ?? ""; onToggled: { root.feeds.setRule({ name: line.one.name, on: checked }); root.refresh() } }
+                    LookCheck { id: on; x: 8; anchors.verticalCenter: parent.verticalCenter; checked: line.one?.on ?? false; Accessible.name: line.one?.name ?? ""; focusPolicy: Qt.NoFocus; onToggled: list.mark(line.one.name, checked) }
                     Text { anchors { left: parent.left; leftMargin: 36; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: line.one?.name ?? ""; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize; elide: Text.ElideRight }
                 }
                 Text { textFormat: Text.PlainText; anchors.centerIn: parent; visible: list.count === 0; text: qsTr("No rules yet"); color: Look.dim; font.pixelSize: Look.textSize }
@@ -118,13 +136,15 @@ LookDialog {
                 anchors.bottom: parent.bottom
                 spacing: 2
                 ToolAction { objectName: "newRule"; glyph: "list-add"; text: qsTr("New rule"); onClicked: naming.ask("", qsTr("New rule"), name => root.rules.some(one => one.name === name) ? qsTr("There is a rule of this name already") : root.feeds.setRule({ name: name, on: true })) }
-                ToolAction { glyph: "list-remove"; text: qsTr("Remove"); enabled: !!root.rule; onClicked: root.sure(qsTr("Remove the rule “%1”?").arg(root.name), qsTr("Remove"), () => { root.feeds.removeRule(root.name); root.refresh(); root.name = root.rules[0]?.name ?? ""; root.refresh(); root.fill() }) }
+                ToolAction { id: away; glyph: "list-remove"; text: qsTr("Remove"); enabled: !!root.rule; onClicked: root.sure(qsTr("Remove the rule “%1”?").arg(root.name), qsTr("Remove"), () => { root.feeds.removeRule(root.name); root.refresh(); root.name = root.rules[0]?.name ?? ""; root.refresh(); root.fill() }) }
                 ToolAction { id: moreTool; glyph: "more"; text: qsTr("More"); onClicked: more.popup(moreTool, 0, height) }
             }
         }
         Rectangle { width: 1; height: parent.height; color: Look.line }
         Flickable {
             id: page
+            readonly property Item focused: Window.activeFocusItem
+            onFocusedChanged: Look.reveal(this, focused)
             width: parent.width - left.width - 29
             height: parent.height
             contentHeight: form.height

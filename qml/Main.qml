@@ -221,6 +221,21 @@ ApplicationWindow {
         table.forceActiveFocus()
     }
 
+    // Where somebody was before a menu or another window came over it: there the focus goes back to.
+    property Item place
+    onActiveFocusItemChanged: {
+        let over = activeFocusItem
+        while (over && over !== contentItem)
+            over = over.parent
+        if (over && activeFocusItem !== contentItem)
+            place = activeFocusItem
+    }
+    function settle() {
+        if (place?.visible && place.enabled)
+            place.forceActiveFocus(Qt.PopupFocusReason)
+        else if (view === "torrents")
+            table.forceActiveFocus()
+    }
     Shortcut { sequences: [StandardKey.Find]; onActivated: { search.forceActiveFocus(); search.selectAll() } }
     Shortcut { sequences: [StandardKey.Open]; enabled: window.engine.ready; onActivated: files.open() }
     Shortcut { sequences: ["Ctrl+Shift+O", StandardKey.New]; enabled: window.engine.ready; onActivated: adding.open() }
@@ -229,6 +244,8 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+1"; onActivated: window.view = "torrents" }
     Shortcut { sequence: "Alt+2"; enabled: window.engine.ready && window.kept("showFeeds", true); onActivated: window.view = "feeds" }
     Shortcut { sequence: "Alt+3"; enabled: window.engine.ready && window.kept("showSearch", true); onActivated: window.view = "search" }
+    Shortcut { sequence: "Escape"; enabled: problem.visible; onActivated: problem.next() }
+    Shortcut { sequence: "F1"; onActivated: keys.open() }
     Shortcut { sequence: "Ctrl+L"; onActivated: window.lockNow() }
     Shortcut { sequence: "F2"; enabled: table.activeFocus && window.engine.list.selection.count === 1; onActivated: actions.asked("rename") }
     Shortcut { sequences: [StandardKey.Preferences, "Ctrl+,"]; enabled: window.engine.ready; onActivated: settings.open() }
@@ -245,18 +262,15 @@ ApplicationWindow {
         ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-start"; text: qsTr("Start"); enabled: window.view === "torrents" && window.engine.list.selection.count > 0; onClicked: window.engine.list.startSelected() }
         ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-stop"; text: qsTr("Stop"); enabled: window.view === "torrents" && window.engine.list.selection.count > 0; onClicked: window.engine.list.stopSelected() }
         Item { Layout.fillWidth: true }
-        component ViewTab: AbstractButton {
+        component ViewTab: LookTab {
             id: tab
             required property string name
             property int count: 0
             implicitWidth: label.implicitWidth + 26
             implicitHeight: Look.control
             enabled: window.engine.ready
-            focusPolicy: Qt.TabFocus
             checked: window.view === name
-            Accessible.role: Accessible.PageTab
             onClicked: window.view = name
-            background: Rectangle { radius: Look.buttonRadius; color: tab.checked ? Look.marked : tab.hovered ? Look.hover : "transparent"; border { width: tab.visualFocus ? 2 : 0; color: Look.accent } }
             contentItem: Text { textFormat: Text.PlainText; id: label; text: tab.text + (tab.count > 0 ? "  " + tab.count : ""); color: tab.checked ? Look.text : Look.dim; font.pixelSize: Look.textSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
         }
         ViewTab { visible: window.kept("showFeeds", true) || window.kept("showSearch", true); name: "torrents"; objectName: "viewTorrents"; text: qsTr("Torrents") }
@@ -297,9 +311,12 @@ ApplicationWindow {
         LookMenuItem { text: qsTr("Lock the window"); onTriggered: window.lockNow() }
         LookMenuItem { text: qsTr("Password of the window…"); onTriggered: password.open() }
         LookSeparator {}
+        LookMenuItem { text: qsTr("Keyboard…"); onTriggered: keys.open() }
         LookMenuItem { text: qsTr("About the program…"); onTriggered: program.open() }
         LookMenuItem { text: qsTr("End the program"); onTriggered: window.askToQuit() }
     }
+
+    KeysWindow { id: keys; objectName: "keysWindow" }
 
     // Each view has a filter of its own.
     onViewChanged: {
@@ -354,7 +371,7 @@ ApplicationWindow {
         SplitView {
             anchors { fill: parent; leftMargin: 1; topMargin: 1 }
             orientation: Qt.Vertical
-            handle: Rectangle { objectName: "detailsHandle"; implicitHeight: 5; color: SplitHandle.hovered || SplitHandle.pressed ? Look.accent : Look.window }
+            handle: LookHandle { objectName: "detailsHandle"; panel: details }
 
             TorrentTable {
                 id: table
@@ -364,7 +381,7 @@ ApplicationWindow {
                 SplitView.minimumHeight: 120
                 stripes: window.kept("stripes", true)
                 colourful: window.kept("stateColours", true)
-                onMenuWanted: actions.popup()
+                onMenuWanted: actions.openAt(table.markOfCurrent)
                 onDoubleClicked: window.doubleClicked()
             }
             Details {
@@ -450,7 +467,7 @@ ApplicationWindow {
         id: naming
         objectName: "naming"
         engine: window.engine
-        onClosed: table.forceActiveFocus()
+        onClosed: window.settle()
     }
     FolderDialog {
         id: moving
@@ -470,7 +487,7 @@ ApplicationWindow {
         accept: qsTr("Add")
         ready: source.text.trim().length > 0
         onOpened: source.start()
-        onClosed: table.forceActiveFocus()
+        onClosed: window.settle()
         onAccepted: {
             // A link to a line, so several can be pasted at once.
             window.take(source.text.split("\n"))
@@ -511,7 +528,7 @@ ApplicationWindow {
         engine: window.engine
         memory: window.memory
         desktop: window.desktop
-        onClosed: table.forceActiveFocus()
+        onClosed: window.settle()
     }
 
     AddWindow {
@@ -520,15 +537,15 @@ ApplicationWindow {
         engine: window.engine
         memory: window.memory
         onFailed: what => problem.texts = problem.texts.concat([what])
-        onClosed: table.forceActiveFocus()
+        onClosed: window.settle()
     }
-    LimitsWindow { id: limiting; objectName: "limitsWindow"; engine: window.engine; onClosed: table.forceActiveFocus() }
-    CategoryDialog { id: grouping; objectName: "categoryDialog"; engine: window.engine; onClosed: table.forceActiveFocus() }
-    MakeWindow { id: making; objectName: "makeWindow"; engine: window.engine; onClosed: table.forceActiveFocus() }
-    Journal { id: journal; objectName: "journal"; engine: window.engine; onClosed: table.forceActiveFocus() }
-    TakeOverWindow { id: takingOver; objectName: "takingOver"; engine: window.engine; onClosed: table.forceActiveFocus(); onAgain: { window.desktop.startAgain(); window.quit() } }
-    Statistics { id: statistics; objectName: "statistics"; engine: window.engine; onClosed: table.forceActiveFocus() }
-    Program { id: program; objectName: "program"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    LimitsWindow { id: limiting; objectName: "limitsWindow"; engine: window.engine; onClosed: window.settle() }
+    CategoryDialog { id: grouping; objectName: "categoryDialog"; engine: window.engine; onClosed: window.settle() }
+    MakeWindow { id: making; objectName: "makeWindow"; engine: window.engine; onClosed: window.settle() }
+    Journal { id: journal; objectName: "journal"; engine: window.engine; onClosed: window.settle() }
+    TakeOverWindow { id: takingOver; objectName: "takingOver"; engine: window.engine; onClosed: window.settle(); onAgain: { window.desktop.startAgain(); window.quit() } }
+    Statistics { id: statistics; objectName: "statistics"; engine: window.engine; onClosed: window.settle() }
+    Program { id: program; objectName: "program"; engine: window.engine; onClosed: window.settle() }
     Finishing { id: finishing; objectName: "finishing"; onAgreed: action => window.finishWith(action) }
     Lock { engine: window.engine; onWantsToQuit: window.askToQuit() }
     LookDialog {
@@ -544,7 +561,7 @@ ApplicationWindow {
         NameLine { id: first; name: qsTr("New password"); field.objectName: "newPassword"; field.echoMode: TextInput.Password }
         NameLine { id: again; name: qsTr("Once more"); field.objectName: "newPasswordAgain"; field.echoMode: TextInput.Password }
     }
-    WatchWindow { id: watching; objectName: "watchWindow"; engine: window.engine; onClosed: table.forceActiveFocus() }
+    WatchWindow { id: watching; objectName: "watchWindow"; engine: window.engine; onClosed: window.settle() }
 
     FileDialog {
         id: files
@@ -578,7 +595,7 @@ ApplicationWindow {
         title: qsTr("Remove %1 torrent(s) from the list?").arg(window.engine.list.selection.count)
         accept: qsTr("Remove")
         onAboutToShow: withFiles.checked = false
-        onClosed: table.forceActiveFocus()
+        onClosed: window.settle()
         onAccepted: window.engine.list.removeSelected(withFiles.checked)
 
         LookCheck {
@@ -609,7 +626,7 @@ ApplicationWindow {
             open()
         }
         onClosed: {
-            table.forceActiveFocus()
+            window.settle()
             if (waiting.length > 0)
                 Qt.callLater((...one) => question.ask(...one), ...waiting.shift())
         }
@@ -654,7 +671,8 @@ ApplicationWindow {
             color: Look.text
             font.pixelSize: Look.textSize
         }
-        TapHandler { onTapped: problem.texts = problem.texts.slice(1) }
+        function next() { texts = texts.slice(1) }
+        TapHandler { onTapped: problem.next() }
         HoverHandler { cursorShape: Qt.PointingHandCursor }
         Accessible.role: Accessible.AlertMessage
         Accessible.name: message.text

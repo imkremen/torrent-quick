@@ -43,7 +43,7 @@ Column {
             Accessible.name: limit.name
             onChosen: value => {
                 root.set(limit.key, value)
-                if (value === 0)
+                if (value === 0 && !kind.activeFocus) // with the arrows somebody may go on to the next
                     amount.forceActiveFocus()
             }
         }

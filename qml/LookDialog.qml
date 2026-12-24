@@ -39,6 +39,14 @@ Popup {
     background: Rectangle { radius: Look.radius + 6; color: Look.raised; border.color: Look.line }
     contentItem: Column {
         spacing: 16
+        // As in every system: from a line of text Enter does what the main button does.
+        function enter(event: var) {
+            event.accepted = Window.activeFocusItem instanceof TextInput && !!dialog.accept && !!dialog.refuse
+            if (event.accepted && dialog.ready)
+                dialog.accept_()
+        }
+        Keys.onReturnPressed: event => enter(event)
+        Keys.onEnterPressed: event => enter(event)
 
         Text {
             textFormat: Text.PlainText
@@ -58,6 +66,8 @@ Popup {
             interactive: contentHeight > height
             boundsBehavior: Flickable.StopAtBounds
             ScrollBar.vertical: Bar {}
+            readonly property Item focused: Window.activeFocusItem
+            onFocusedChanged: Look.reveal(this, focused)
 
             Column {
                 id: body
@@ -81,7 +91,7 @@ Popup {
             // macOS puts the main button last, Windows first.
             layoutDirection: Look.name === "fluent" ? Qt.RightToLeft : Qt.LeftToRight
             LookButton { visible: !!dialog.refuse; text: dialog.refuse; focus: visible; onClicked: dialog.close() }
-            LookButton { objectName: "accept"; text: dialog.accept; main: true; enabled: dialog.ready; onClicked: dialog.accept_() }
+            LookButton { objectName: "accept"; focus: !dialog.refuse; text: dialog.accept; main: true; enabled: dialog.ready; onClicked: dialog.accept_() }
         }
     }
 }

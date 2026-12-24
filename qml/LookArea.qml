@@ -27,7 +27,10 @@ ScrollView {
         font.pixelSize: Look.textSize
         wrapMode: TextEdit.WrapAnywhere
         textFormat: TextEdit.PlainText
-        KeyNavigation.priority: KeyNavigation.BeforeItem
+        // Tab goes on, as in every other field; nobody needs one in these lines.
+        Keys.priority: Keys.BeforeItem
+        Keys.onTabPressed: nextItemInFocusChain(true).forceActiveFocus(Qt.TabFocusReason)
+        Keys.onBacktabPressed: nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
         background: Rectangle { radius: Look.radius; color: Look.field; border.width: area.activeFocus ? 2 : 1; border.color: area.activeFocus ? Look.accent : Look.outline }
     }
 }

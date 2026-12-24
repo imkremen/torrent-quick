@@ -67,6 +67,36 @@ QtObject {
         : ["#16723A", "#1E65AA", "#7B50A1", dim, "#746200", "#746200", "#006E78", "#A2454B", "#746200", text]
     readonly property var stateIcons: ["downloading", "upload", "checked-completed", "stopped", "queued", "stalledDL", "force-recheck", "error", "queued", "set-location"]
 
+    /** Shows where the focus is in lists: only for who works with the keyboard. */
+    readonly property bool keys: Hands.keys
+
+    function menuKey(event: var): bool {
+        return event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && !!(event.modifiers & Qt.ShiftModifier))
+    }
+    /** Moves what scrolls so far that an item inside it can be seen. */
+    function reveal(view: var, item: Item) {
+        let over = item
+        while (over && over !== view.contentItem)
+            over = over.parent
+        if (!over)
+            return
+        const [top, height] = [item.mapToItem(view.contentItem, 0, 0).y, Math.min(item.height, view.height)]
+        const least = view.originY ?? 0
+        if (top < view.contentY)
+            view.contentY = Math.max(least, top - 8)
+        else if (top + height > view.contentY + view.height)
+            view.contentY = Math.max(least, Math.min(least + view.contentHeight - view.height, top + height + 8 - view.height))
+    }
+    /** The keys for a page that only scrolls. */
+    function scroll(view: var, event: var) {
+        const page = view.height - 30
+        const by = ({ [Qt.Key_Up]: -40, [Qt.Key_Down]: 40, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page, [Qt.Key_Home]: -view.contentHeight, [Qt.Key_End]: view.contentHeight })[event.key]
+        if (by === undefined)
+            return
+        view.contentY = Math.max(0, Math.min(Math.max(0, view.contentHeight - view.height), view.contentY + by))
+        event.accepted = true
+    }
+
     function tint(colour: color, strength: real): color {
         return Qt.rgba(colour.r, colour.g, colour.b, strength)
     }

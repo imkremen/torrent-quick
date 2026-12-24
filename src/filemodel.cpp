@@ -159,6 +159,19 @@ QList<int> FileModel::visible() const
 
 bool FileModel::isFolder(const int row) const { return row >= 0 && row < count() && m_nodes.at(m_shown.at(row)).file < 0; }
 
+bool FileModel::isOpen(const int row) const { return isFolder(row) && m_nodes.at(m_shown.at(row)).open; }
+
+int FileModel::parentOf(const int row) const
+{
+    if (row < 0 || row >= count())
+        return -1;
+    const int depth = m_nodes.at(m_shown.at(row)).depth;
+    int above = row - 1;
+    while (above >= 0 && m_nodes.at(m_shown.at(above)).depth >= depth)
+        --above;
+    return above;
+}
+
 QString FileModel::pathOf(const int row) const
 {
     if (row < 0 || row >= count())

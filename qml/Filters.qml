@@ -39,7 +39,8 @@ ListView {
     }
     function step(by: int) {
         let next = currentIndex + by
-        if (lines[next]?.kind === "heading")
+        // Headings with a + are stopped at, for the key that does the same.
+        if (lines[next]?.kind === "heading" && lines[next].at === "tracker")
             next += by
         if (next < 0 || next >= count)
             return
@@ -60,8 +61,29 @@ ListView {
     ScrollBar.vertical: Bar {}
     Keys.onUpPressed: step(-1)
     Keys.onDownPressed: step(1)
-    Keys.onSpacePressed: choose(currentIndex)
-    Keys.onReturnPressed: choose(currentIndex)
+    Keys.onPressed: event => {
+        const line = lines[currentIndex]
+        if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+            step((event.key === Qt.Key_Home ? 0 : count - 1) - currentIndex)
+        } else if (Look.menuKey(event) || event.key === Qt.Key_Delete) {
+            if (line?.kind !== "category" && line?.kind !== "tag" && line?.kind !== "heading")
+                return
+            actions.category = line.kind === "category" || line.at === "category"
+            actions.name = groupOf(line)?.name ?? ""
+            if (event.key !== Qt.Key_Delete)
+                actions.openAt(currentItem)
+            else if (actions.name)
+                wanted(actions.category ? "removeCategory" : "removeTag", actions.name)
+        } else if ([Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter].includes(event.key) && line) {
+            if (line.kind === "heading")
+                wanted(line.at, "")
+            else
+                choose(currentIndex)
+        } else {
+            return
+        }
+        event.accepted = true
+    }
 
     delegate: AbstractButton {
         id: item
@@ -98,7 +120,7 @@ ListView {
         background: Rectangle {
             radius: Look.radius
             color: item.heading ? "transparent" : item.chosen ? Look.marked : item.down ? Look.pressed : item.hovered ? Look.hover : "transparent"
-            border.width: item.ListView.isCurrentItem && filters.activeFocus && !Look.mac ? 1 : 0
+            border.width: item.ListView.isCurrentItem && filters.activeFocus && Look.keys ? 2 : 0
             border.color: Look.accent
 
             Rectangle {
@@ -139,6 +161,7 @@ ListView {
                 anchors { right: parent.right; verticalCenter: parent.verticalCenter }
                 visible: item.heading && item.line.at !== "tracker"
                 enabled: filters.engine.ready
+                focusPolicy: Qt.NoFocus // the line itself does it
                 scale: 0.85
                 glyph: "list-add"
                 text: item.line?.at === "category" ? qsTr("New category") : qsTr("New tag")

@@ -18,9 +18,14 @@ FocusScope {
     property var hidden: usuallyHidden.slice() // by column
     property var widths: usualWidths.slice() // by column, also of hidden ones
     readonly property int headerHeight: Look.row + 2
+    property int moves: 0 // the view does not tell of the widths of its columns
 
     property bool stripes: true
     property bool colourful: true
+
+    /** Where a menu for the current row belongs when the keyboard asks for it. */
+    readonly property Item markOfCurrent: mark
+    activeFocusOnTab: true
 
     signal menuWanted
     signal doubleClicked
@@ -36,6 +41,7 @@ FocusScope {
     function setWidth(column: int, width: real) {
         widths[column] = Math.max(40, width)
         table.setColumnWidth(placeOf(column), widths[column])
+        ++moves
     }
     function setHidden(column: int, value: bool) {
         const next = hidden.slice()
@@ -127,6 +133,53 @@ FocusScope {
         boundsBehavior: Flickable.StopAtBounds
         acceptedButtons: Qt.NoButton
         resizableColumns: false // done below, together with the moving
+        activeFocusOnTab: true
+
+        // The place the keyboard is at.
+        property int at: 0
+        onActiveFocusChanged: {
+            if (activeFocus)
+                go(Math.max(0, root.placeOf(root.torrents.orderColumn)), 1)
+            else
+                focus = false // so that the table is given to the rows, not to this
+        }
+        function go(to: int, by: int) {
+            while (to >= 0 && to < table.columns && root.hidden[root.torrents.columnOrder[to]])
+                to += by
+            if (to < 0 || to >= table.columns)
+                return
+            at = to
+            const [left, right] = [root.edgeOf(to) + table.contentX, root.edgeOf(to + 1) + table.contentX]
+            table.contentX = Math.max(0, Math.min(left, Math.max(table.contentX, right - table.width)))
+        }
+        Keys.onPressed: event => {
+            const by = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1 })[event.key]
+            const column = root.torrents.columnOrder[at]
+            if (by && event.modifiers & Qt.ShiftModifier) {
+                root.setWidth(column, root.widths[column] + by * 16)
+            } else if (by && event.modifiers & Qt.ControlModifier) {
+                let to = at + by
+                while (to >= 0 && to < table.columns && root.hidden[root.torrents.columnOrder[to]])
+                    to += by
+                if (to >= 0 && to < table.columns) {
+                    root.moveColumn(at, to)
+                    go(to, by)
+                }
+            } else if (by) {
+                go(at + by, by)
+            } else if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
+                go(event.key === Qt.Key_Home ? 0 : table.columns - 1, event.key === Qt.Key_Home ? 1 : -1)
+            } else if ([Qt.Key_Return, Qt.Key_Enter, Qt.Key_Space].includes(event.key)) {
+                root.torrents.orderBy(column)
+            } else if (Look.menuKey(event)) {
+                columns.openAt(place)
+            } else if (event.key === Qt.Key_Down) {
+                focus = false
+            } else {
+                return
+            }
+            event.accepted = true
+        }
 
         // Where a title is being dragged from and to.
         property int from: -1
@@ -217,6 +270,17 @@ FocusScope {
         }
     }
     Rectangle {
+        id: place
+        visible: header.activeFocus && Look.keys
+        x: root.moves, root.edgeOf(header.at)
+        z: 1
+        width: root.moves, root.edgeOf(header.at + 1) - root.edgeOf(header.at)
+        height: root.headerHeight
+        color: "transparent"
+        radius: Look.radius
+        border { width: 2; color: Look.accent }
+    }
+    Rectangle {
         visible: header.to >= 0 && header.to !== header.from
         x: Math.max(0, root.edgeOf(header.to > header.from ? header.to + 1 : header.to) - 1)
         z: 1
@@ -286,6 +350,7 @@ FocusScope {
             model: root.torrents
             selectionModel: root.selection
             selectionBehavior: TableView.SelectionDisabled // the clicks are handled below
+            activeFocusOnTab: false
             keyNavigationEnabled: false
             pointerNavigationEnabled: false
             acceptedButtons: Qt.NoButton
@@ -390,6 +455,19 @@ FocusScope {
         }
 
         // One area for all rows is lighter than handlers in every cell.
+        // Where the keyboard is, also when that row is not selected.
+        Rectangle {
+            id: mark
+            readonly property bool known: root.selection.currentRow >= 0
+            y: known ? root.selection.currentRow * Look.row - table.contentY : 0
+            z: 2
+            width: parent.width
+            height: Look.row
+            visible: root.activeFocus && !header.activeFocus && Look.keys
+            color: "transparent"
+            radius: Look.radius
+            border { width: 2; color: Look.accent }
+        }
         MouseArea {
             id: pointer
             objectName: "pointer"
@@ -439,7 +517,19 @@ FocusScope {
     Keys.onPressed: event => {
         const page = Math.max(1, Math.floor(area.height / Look.row) - 1)
         const steps = { [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page, [Qt.Key_Home]: -table.rows, [Qt.Key_End]: table.rows }
-        if (event.key in steps) {
+        if (event.key in steps && event.modifiers & Qt.ControlModifier) {
+            selection.walk(steps[event.key])
+            show(selection.currentRow)
+        } else if (event.key === Qt.Key_Space && selection.currentRow >= 0) {
+            selection.click(selection.currentRow, event.modifiers & Qt.ControlModifier, false)
+        } else if (event.key === Qt.Key_Left || event.key === Qt.Key_Right) {
+            table.contentX = Math.max(0, Math.min(table.contentWidth - table.width, table.contentX + (event.key === Qt.Key_Left ? -60 : 60)))
+        } else if (Look.menuKey(event)) {
+            if (selection.count > 0)
+                menuWanted()
+        } else if ((event.key === Qt.Key_Return || event.key === Qt.Key_Enter) && selection.count > 0) {
+            doubleClicked()
+        } else if (event.key in steps) {
             selection.move(steps[event.key], event.modifiers & Qt.ShiftModifier)
             show(selection.currentRow)
         } else if (event.matches(StandardKey.SelectAll)) {

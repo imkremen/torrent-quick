@@ -20,18 +20,11 @@ Item {
         torrent = engine.list.details(engine.list.selection.currentRow)
     }
 
-    component Tab: AbstractButton {
+    component Tab: LookTab {
         id: tab
 
         implicitWidth: name.implicitWidth + 20
         implicitHeight: 26
-        focusPolicy: Qt.TabFocus
-        Accessible.role: Accessible.PageTab
-        background: Rectangle {
-            radius: Look.buttonRadius
-            color: tab.checked ? Look.marked : tab.hovered ? Look.hover : "transparent"
-            border { width: tab.visualFocus ? 2 : 0; color: Look.accent }
-        }
         contentItem: Text {
             textFormat: Text.PlainText
             id: name
@@ -60,7 +53,7 @@ Item {
     Rectangle { width: parent.width; height: 1; color: Look.line }
 
     Text {
-            visible: width >= 60 // else the line in the list has to do
+        visible: width >= 60 // else the line in the list has to do
         id: title
         anchors { left: parent.left; right: tabs.left; top: parent.top; margins: 16; topMargin: 12 }
         text: details.engine.list.selection.count > 1 ? qsTr("%1 torrents selected; the last one:  %2").arg(details.engine.list.selection.count).arg(details.torrent.name ?? "") : details.torrent.name ?? ""

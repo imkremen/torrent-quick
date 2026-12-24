@@ -35,6 +35,8 @@ Item {
         contentHeight: entries.height
         clip: true
         boundsBehavior: Flickable.StopAtBounds
+        readonly property Item focused: Window.activeFocusItem
+        onFocusedChanged: Look.reveal(this, focused)
         ScrollBar.vertical: Bar {}
         Column {
             id: entries

@@ -12,6 +12,7 @@ AbstractButton {
     opacity: enabled ? 1 : 0.45
     focusPolicy: Qt.StrongFocus
     Keys.onReturnPressed: click()
+    Keys.onEnterPressed: click()
 
     background: Rectangle {
         radius: Look.buttonRadius
@@ -22,7 +23,7 @@ AbstractButton {
             anchors.fill: parent
             radius: parent.radius
             color: button.down ? Look.pressed : button.hovered ? Look.hover : "transparent"
-            border { width: button.visualFocus ? 2 : 0; color: Look.text }
+            border { width: button.visualFocus || (button.activeFocus && Look.keys) ? 2 : 0; color: Look.text }
         }
     }
     contentItem: Text {

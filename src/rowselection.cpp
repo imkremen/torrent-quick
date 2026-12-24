@@ -66,8 +66,16 @@ void RowSelection::move(const int by, const bool extend)
     if (rows == 0)
         return;
     const int from = currentRow();
-    const int row = from < 0 ? (by > 0 ? 0 : rows - 1) : int(std::clamp<qint64>(qint64(from) + by, 0, rows - 1));
+    // With no row yet: the first or the last, whichever the step comes to from outside; Home and End mean what they say.
+    const int row = from < 0 ? ((by > 0) == (std::abs(by) < rows) ? 0 : rows - 1) : int(std::clamp<qint64>(qint64(from) + by, 0, rows - 1));
     click(row, false, extend);
+}
+
+void RowSelection::walk(const int by)
+{
+    const int rows = model()->rowCount();
+    if (rows > 0)
+        setCurrentIndex(model()->index(int(std::clamp<qint64>(qint64(currentRow()) + by, 0, rows - 1)), 0), NoUpdate);
 }
 
 void RowSelection::all()

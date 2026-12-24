@@ -14,6 +14,19 @@ Menu {
     }
     // macOS has menus of its own. The ones of Windows stay light in a dark window, so there ours is shown, as elsewhere.
     popupType: !Look.wantedName && Qt.platform.os === "osx" ? Popup.Native : Popup.Item
+
+    /** At the mouse, or below an item when the keyboard asks. */
+    function openAt(item: Item) {
+        if (!item || !Look.keys) {
+            popup()
+            return
+        }
+        popup(item, Math.min(40, item.width / 2), item.height)
+        for (let place = 0; place < count && currentIndex < 0; ++place) {
+            if (itemAt(place)?.visible && itemAt(place).enabled && itemAt(place) instanceof MenuItem)
+                currentIndex = place
+        }
+    }
     padding: 5
     margins: 8
     delegate: LookMenuItem {}

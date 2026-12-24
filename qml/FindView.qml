@@ -134,6 +134,18 @@ FocusScope {
             spacing: 4
             clip: true
             boundsBehavior: Flickable.StopAtBounds
+            activeFocusOnTab: count > 0 || activeFocus
+            currentIndex: (root.finder?.searches ?? []).findIndex(one => one.id === root.current)
+            Keys.onPressed: event => {
+                const to = ({ [Qt.Key_Left]: currentIndex - 1, [Qt.Key_Right]: currentIndex + 1, [Qt.Key_Home]: 0, [Qt.Key_End]: count - 1 })[event.key]
+                if (event.key === Qt.Key_Delete && currentIndex >= 0)
+                    root.finder.close(root.current)
+                else if (to === undefined)
+                    return
+                else if (to >= 0 && to < count)
+                    root.current = root.finder.searches[to].id
+                event.accepted = true
+            }
             model: root.finder?.searches ?? []
             delegate: AbstractButton {
                 id: tab
@@ -142,13 +154,14 @@ FocusScope {
                 implicitWidth: Math.min(240, name.implicitWidth + 54)
                 height: 28
                 text: modelData.pattern
+                focusPolicy: Qt.NoFocus
                 Accessible.role: Accessible.PageTab
                 onClicked: root.current = modelData.id
                 TapHandler { acceptedButtons: Qt.MiddleButton; onTapped: root.finder.close(tab.modelData.id) }
-                background: Rectangle { radius: Look.buttonRadius; color: tab.chosen ? Look.marked : tab.hovered ? Look.hover : "transparent"; border { width: tab.visualFocus ? 2 : 0; color: Look.accent } }
+                background: Rectangle { radius: Look.buttonRadius; color: tab.chosen ? Look.marked : tab.hovered ? Look.hover : "transparent"; border { width: tab.chosen && tabs.activeFocus && Look.keys ? 2 : 0; color: Look.accent } }
                 contentItem: Item {
                     Text { id: name; anchors { left: parent.left; leftMargin: 10; right: shut.left; verticalCenter: parent.verticalCenter } text: tab.text + (tab.modelData.count > 0 ? "  " + tab.modelData.count : ""); textFormat: Text.PlainText; color: tab.chosen ? Look.text : Look.dim; font.pixelSize: Look.textSize - 1; elide: Text.ElideRight }
-                    ToolAction { id: shut; anchors { right: parent.right; verticalCenter: parent.verticalCenter } scale: 0.6; glyph: "close"; text: qsTr("Close"); onClicked: root.finder.close(tab.modelData.id) }
+                    ToolAction { id: shut; anchors { right: parent.right; verticalCenter: parent.verticalCenter } scale: 0.6; focusPolicy: Qt.NoFocus; glyph: "close"; text: qsTr("Close"); onClicked: root.finder.close(tab.modelData.id) }
                 }
             }
         }
@@ -190,7 +203,7 @@ FocusScope {
             lines: root.lines
             empty: root.search?.state === 0 ? qsTr("Searching…") : qsTr("Nothing found")
             onOpened: id => root.finder.fetch(root.current, [id], true)
-            onMenuWanted: if (chosen.length > 0) menu.popup()
+            onMenuWanted: if (chosen.length > 0) menu.openAt(table.markOfCurrent)
         }
     }
 

@@ -989,6 +989,362 @@ private slots:
         QTRY_VERIFY(details->height() > 550);
     }
 
+    void keysReachEverything_data()
+    {
+        QTest::addColumn<QString>("look");
+        QTest::addColumn<QSize>("size");
+        QTest::newRow("fluent") << u"fluent"_s << QSize(1100, 700);
+        QTest::newRow("mac") << u"mac"_s << QSize(1100, 700);
+        QTest::newRow("plain-small") << u"plain"_s << QSize(640, 400);
+    }
+
+    /** Goes through every page and window with the Tab key alone. */
+    void keysReachEverything()
+    {
+        QFETCH(const QString, look);
+        QFETCH(const QSize, size);
+        m_look = look;
+        const auto back = qScopeGuard([this] { m_look = u"fluent"_s; });
+        m_engine.reset();
+        openWindow();
+        m_window->resize(size);
+        m_demo->list()->selection()->click(2, false, false);
+        QTest::qWait(100);
+        QStringList wrong;
+        const auto inSight = [](QQuickItem *item)
+        {
+            QRectF place = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+            for (QQuickItem *over = item->parentItem(); over; over = over->parentItem())
+            {
+                if (over->clip())
+                    place &= over->mapRectToScene(QRectF(0, 0, over->width(), over->height()));
+            }
+            return place;
+        };
+        const auto called = [](QQuickItem *item)
+        {
+            QString name = u"%1 \"%2\" %3"_s.arg(QString::fromLatin1(item->metaObject()->className()).section(u'_', 0, 0), item->property("text").toString().left(40), item->objectName());
+            for (QQuickItem *over = item->parentItem(); over; over = over->parentItem())
+            {
+                if (!over->objectName().isEmpty())
+                    return name + u" in " + over->objectName();
+            }
+            return name;
+        };
+        const auto walk = [&](const QString &where, QQuickItem *layer)
+        {
+            QSet<QQuickItem *> met;
+            QTest::qWait(30);
+            QImage before = m_window->grabWindow();
+            QPointer<QQuickItem> last = m_window->activeFocusItem();
+            QPointF lastPlace = last ? last->mapToScene(QPointF()) : QPointF();
+            for (int step = 0; step < 120; ++step)
+            {
+                QTest::keyClick(m_window, Qt::Key_Tab);
+                QTest::qWait(10);
+                QQuickItem *item = m_window->activeFocusItem();
+                const QImage after = m_window->grabWindow();
+                if (!item || item == m_window->contentItem())
+                {
+                    wrong.append(where + u": the focus is lost"_s);
+                    return;
+                }
+                if (met.contains(item))
+                    break;
+                met.insert(item);
+                if (layer != m_window->contentItem() && !layer->isAncestorOf(item))
+                {
+                    wrong.append(where + u": the focus goes out to "_s + called(item));
+                    return;
+                }
+                const QRectF seen = inSight(item);
+                if (seen.height() < std::min(20.0, item->height()) || seen.width() < std::min(16.0, item->width()))
+                    wrong.append(u"%1: %2 has the focus out of sight"_s.arg(where, called(item)));
+                else if (item == last)
+                    ; // the only one
+                else if (last && last->mapToScene(QPointF()) != lastPlace)
+                    ; // all has moved: a line may look like the one that was here before
+                else if (const QRect around = seen.toAlignedRect().adjusted(-4, -4, 4, 4); before.copy(around) == after.copy(around))
+                    wrong.append(u"%1: %2 does not show the focus"_s.arg(where, called(item)));
+                before = after;
+                last = item;
+                lastPlace = item->mapToScene(QPointF());
+            }
+            QList<QQuickItem *> open {layer};
+            while (!open.isEmpty())
+            {
+                QQuickItem *item = open.takeFirst();
+                if (!item->isVisible() || !item->isEnabled() || item->opacity() == 0)
+                    continue;
+                open.append(item->childItems());
+                const bool control = item->inherits("QQuickAbstractButton") || item->inherits("QQuickTextInput") || (item->inherits("QQuickTextEdit") && !item->property("readOnly").toBool());
+                if (!control || met.contains(item) || item->width() <= 0)
+                    continue;
+                bool inList = false; // whose own keys do it
+                for (QQuickItem *over = item->parentItem(); over && !inList; over = over->parentItem())
+                    inList = over->inherits("QQuickItemView") && std::ranges::any_of(met, [&](QQuickItem *one) { return one == over || over->isAncestorOf(one); });
+                // One of several tabs, or a title in a row that has the focus as a whole
+                const bool inGroup = std::ranges::any_of(met, [&](QQuickItem *one) { return one->isAncestorOf(item) || (item->property("isTab").toBool() && one->property("isTab").toBool() && one->parentItem() == item->parentItem()); });
+                if (!((inList || inGroup) && item->property("focusPolicy").toInt() == Qt::NoFocus))
+                    wrong.append(u"%1: the Tab key never comes to %2"_s.arg(where, called(item)));
+            }
+        };
+
+        QObject *details = find<QObject>(u"details"_s);
+        for (const QString &page : {u"about"_s, u"trackers"_s, u"peers"_s, u"webSeeds"_s, u"speed"_s, u"files"_s})
+        {
+            details->setProperty("page", page);
+            QTest::qWait(60);
+            m_table->forceActiveFocus();
+            walk(page, m_window->contentItem());
+        }
+        for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"finishing"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"rulesWindow"_s, u"keysWindow"_s, u"statistics"_s, u"program"_s, u"sure"_s, u"addWindow"_s, u"feedDialog"_s, u"pluginsWindow"_s, u"installPlugin"_s})
+        {
+            QObject *dialog = m_window->findChild<QObject *>(name);
+            QVERIFY2(dialog, qPrintable(name));
+            find<QQuickItem>(u"filesTab"_s)->forceActiveFocus(Qt::TabFocusReason);
+            if (name == u"finishing")
+                QMetaObject::invokeMethod(dialog, "ask", Q_ARG(QString, u"hibernate"_s));
+            else
+                QMetaObject::invokeMethod(dialog, "open");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            auto *body = qobject_cast<QQuickItem *>(dialog->property("contentItem").value<QObject *>());
+            QQuickItem *start = m_window->activeFocusItem();
+            if (!start || !body->parentItem()->isAncestorOf(start))
+                wrong.append(name + u": the focus stays outside when it opens"_s);
+            const int pages = name == u"settings" ? int(dialog->property("pages").toList().size()) : 1;
+            for (int page = 0; page < pages; ++page)
+            {
+                if (pages > 1)
+                    dialog->setProperty("page", page);
+                walk(name + (pages > 1 ? QString::number(page) : QString()), body);
+            }
+            QTest::keyClick(m_window, Qt::Key_Escape);
+            if (!QTest::qWaitFor([&] { return !dialog->property("visible").toBool(); }, 1500))
+            {
+                wrong.append(name + u": Escape does not close it"_s);
+                QMetaObject::invokeMethod(dialog, "close");
+                QTRY_VERIFY(!dialog->property("visible").toBool());
+            }
+            if (!find<QQuickItem>(u"filesTab"_s)->hasActiveFocus())
+                wrong.append(name + u": the focus does not go back to where it was"_s);
+        }
+        for (const QString &view : {u"viewFeeds"_s, u"viewSearch"_s})
+        {
+            QMetaObject::invokeMethod(find(view), "click");
+            if (view == u"viewFeeds")
+            {
+                QObject *articles = find(u"articles"_s);
+                QTRY_VERIFY(!articles->property("lines").toList().isEmpty());
+                articles->setProperty("chosen", QStringList {articles->property("lines").toList().at(2).toMap().value(u"id"_s).toString()});
+            }
+            else
+            {
+                m_demo->finder()->start(u"debian"_s, u"all"_s, {u"all"_s});
+            }
+            QTest::qWait(400);
+            walk(view, m_window->contentItem());
+        }
+        wrong.removeDuplicates();
+        for (const QString &one : std::as_const(wrong)) // all of them, however many
+            qInfo("%s", qPrintable(one));
+        QVERIFY2(wrong.isEmpty(), qPrintable(u'\n' + wrong.join(u'\n')));
+    }
+
+    void keysDoWhatTheMouseDoes()
+    {
+        const auto key = [&](const Qt::Key one, const Qt::KeyboardModifiers modifiers = {}) { QTest::keyClick(m_window, one, modifiers); QTest::qWait(10); };
+        const auto menuBy = [&](const QString &name, const bool f10 = false)
+        {
+            QObject *menu = m_window->findChild<QObject *>(name);
+            QVERIFY2(menu, qPrintable(name));
+            f10 ? key(Qt::Key_F10, Qt::ShiftModifier) : key(Qt::Key_Menu);
+            QVERIFY2(QTest::qWaitFor([&] { return menu->property("opened").toBool(); }, 1500), qPrintable(name + u" does not open"_s));
+            const int count = menu->property("count").toInt();
+            QSet<int> met;
+            for (int i = 0; i <= count; ++i)
+            {
+                const int at = menu->property("currentIndex").toInt();
+                QQuickItem *item = nullptr;
+                QMetaObject::invokeMethod(menu, "itemAt", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, at));
+                QVERIFY2(item && item->isVisible() && item->height() > 0, qPrintable(name + u": nothing to be seen is chosen at %1"_s.arg(at)));
+                met.insert(at);
+                key(Qt::Key_Down);
+            }
+            QVERIFY2(met.size() > 1, qPrintable(name));
+            key(Qt::Key_Escape);
+            QTRY_VERIFY(!menu->property("visible").toBool());
+        };
+
+        // Rows
+        find<QQuickItem>(u"torrents"_s)->forceActiveFocus();
+        key(Qt::Key_Home);
+        QCOMPARE(selected(), QList<int> {0});
+        key(Qt::Key_Down, Qt::ControlModifier);
+        key(Qt::Key_Down, Qt::ControlModifier);
+        QCOMPARE(selected(), QList<int> {0});
+        key(Qt::Key_Space, Qt::ControlModifier);
+        QCOMPARE(selected(), (QList<int> {0, 2}));
+        key(Qt::Key_Down, Qt::ShiftModifier);
+        QCOMPARE(selected(), (QList<int> {2, 3}));
+        menuBy(u"torrentMenu"_s);
+        menuBy(u"torrentMenu"_s, true);
+        QCOMPARE(selected(), (QList<int> {2, 3}));
+        shot(u"keys-table"_s);
+
+        // Titles
+        m_header->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_Home);
+        key(Qt::Key_Right);
+        const int before = m_demo->list()->torrents()->orderColumn();
+        key(Qt::Key_Return);
+        QCOMPARE(m_demo->list()->torrents()->orderColumn(), int(TorrentModel::Size));
+        QVERIFY(before != TorrentModel::Size || m_demo->list()->torrents()->orderColumn() == TorrentModel::Size);
+        const bool descending = m_demo->list()->torrents()->descending();
+        key(Qt::Key_Space);
+        QCOMPARE(m_demo->list()->torrents()->descending(), !descending);
+        const int wide = columnWidth(1);
+        key(Qt::Key_Right, Qt::ShiftModifier);
+        QTRY_COMPARE(columnWidth(1), wide + 16);
+        key(Qt::Key_Right, Qt::ControlModifier);
+        QCOMPARE(m_demo->list()->torrents()->columnOrder().at(2), int(TorrentModel::Size));
+        key(Qt::Key_Left, Qt::ControlModifier);
+        QCOMPARE(m_demo->list()->torrents()->columnOrder().at(1), int(TorrentModel::Size));
+        shot(u"keys-titles"_s);
+        menuBy(u"columns"_s);
+        QVERIFY(m_header->hasActiveFocus());
+
+        // Tabs and pages
+        m_demo->list()->selection()->clearSelection();
+        int row = 0;
+        while (m_demo->list()->torrents()->at(row).id % 3)
+            ++row;
+        m_demo->list()->selection()->click(row, false, false);
+        QTRY_VERIFY(find<QQuickItem>(u"aboutTab"_s)->isVisible());
+        find<QQuickItem>(u"aboutTab"_s)->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_Right);
+        QCOMPARE(find(u"details"_s)->property("page").toString(), u"trackers"_s);
+        key(Qt::Key_End);
+        QCOMPARE(find(u"details"_s)->property("page").toString(), u"files"_s);
+        key(Qt::Key_Right);
+        QCOMPARE(find(u"details"_s)->property("page").toString(), u"about"_s);
+        QVERIFY(find<QQuickItem>(u"aboutTab"_s)->hasActiveFocus());
+        key(Qt::Key_Left);
+        shot(u"keys-files"_s);
+
+        // The tree of files
+        auto *files = find<QQuickItem>(u"files"_s);
+        QTRY_COMPARE(files->property("count").toInt(), 5);
+        key(Qt::Key_Tab);
+        QTRY_VERIFY(files->hasActiveFocus());
+        key(Qt::Key_Home);
+        key(Qt::Key_Down);
+        key(Qt::Key_Right);
+        QTRY_COMPARE(files->property("count").toInt(), 9);
+        key(Qt::Key_Right);
+        QCOMPARE(files->property("currentIndex").toInt(), 2);
+        key(Qt::Key_Left);
+        QCOMPARE(files->property("currentIndex").toInt(), 1);
+        key(Qt::Key_Left);
+        QTRY_COMPARE(files->property("count").toInt(), 5);
+        key(Qt::Key_End);
+        QCOMPARE(files->property("currentIndex").toInt(), 4);
+        menuBy(u"fileMenu"_s);
+        QVERIFY(files->hasActiveFocus());
+
+        // Between the parts
+        auto *handle = find<QQuickItem>(u"detailsHandle"_s);
+        auto *details = find<QQuickItem>(u"details"_s);
+        const qreal tall = details->height();
+        handle->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_Up);
+        QTRY_COMPARE(details->height(), tall + 24);
+        for (int i = 0; i < 60; ++i)
+            QTest::keyClick(m_window, Qt::Key_Down);
+        QTRY_COMPARE(details->height(), 80.0);
+        for (int i = 0; i < 60; ++i)
+            QTest::keyClick(m_window, Qt::Key_Up);
+        QTRY_VERIFY(find<QQuickItem>(u"torrents"_s)->height() >= 119);
+        key(Qt::Key_Down);
+        const qreal lower = details->height();
+        QTRY_VERIFY(find<QQuickItem>(u"torrents"_s)->height() > 120);
+        QCOMPARE(details->height(), lower);
+
+        // Groups at the side: a heading makes a new one, a category has its menu.
+        auto *side = find<QQuickItem>(u"filters"_s);
+        side->forceActiveFocus(Qt::TabFocusReason);
+        const auto kind = [&] { return side->property("lines").toList().at(side->property("currentIndex").toInt()).toMap().value(u"kind"_s).toString(); };
+        for (int i = 0; i < 30 && kind() != u"heading"; ++i)
+            key(Qt::Key_Down);
+        QCOMPARE(kind(), u"heading"_s);
+        key(Qt::Key_Return);
+        QObject *making = m_window->findChild<QObject *>(u"categoryDialog"_s);
+        QTRY_VERIFY(making->property("opened").toBool());
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!making->property("visible").toBool());
+        QVERIFY(side->hasActiveFocus());
+        key(Qt::Key_Down);
+        key(Qt::Key_Down);
+        QCOMPARE(kind(), u"category"_s);
+        menuBy(u"groupMenu"_s);
+
+        // Views
+        find<QQuickItem>(u"viewTorrents"_s)->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_Right);
+        QCOMPARE(m_window->property("view").toString(), u"feeds"_s);
+        auto *feeds = find<QQuickItem>(u"feedList"_s);
+        feeds->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_End);
+        const int all = feeds->property("count").toInt();
+        key(Qt::Key_Left); // to the folder it is in
+        QCOMPARE(find(u"feedsView"_s)->property("path").toString(), u"Systems"_s);
+        key(Qt::Key_Left);
+        QTRY_COMPARE(feeds->property("count").toInt(), all - 1);
+        key(Qt::Key_Right);
+        QTRY_COMPARE(feeds->property("count").toInt(), all);
+        menuBy(u"feedMenu"_s);
+        QObject *articles = find(u"articles"_s);
+        key(Qt::Key_Home);
+        QTRY_COMPARE(articles->property("lines").toList().size(), 5);
+        scrollerIn(find<QQuickItem>(u"articles"_s))->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_Down);
+        QCOMPARE(articles->property("chosen").toList().size(), 1);
+        menuBy(u"articleMenu"_s);
+        find<QQuickItem>(u"viewFeeds"_s)->forceActiveFocus(Qt::TabFocusReason);
+        key(Qt::Key_Right);
+        QCOMPARE(m_window->property("view").toString(), u"search"_s);
+        QVERIFY(find<QQuickItem>(u"viewSearch"_s)->hasActiveFocus());
+        key(Qt::Key_1, Qt::AltModifier);
+        QCOMPARE(m_window->property("view").toString(), u"torrents"_s);
+
+        // A message goes with Escape, and the list of keys comes with F1.
+        emit m_demo->failed(u"wrong"_s);
+        QTRY_VERIFY(find<QQuickItem>(u"problem"_s)->isVisible());
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!find<QQuickItem>(u"problem"_s)->isVisible());
+        key(Qt::Key_F1);
+        QObject *keys = m_window->findChild<QObject *>(u"keysWindow"_s);
+        QTRY_VERIFY(keys->property("opened").toBool());
+        shot(u"keys-window"_s);
+        key(Qt::Key_Escape);
+        QTRY_VERIFY(!keys->property("visible").toBool());
+
+        // Enter in a line does what the main button does, but looking for a setting does not save them.
+        key(Qt::Key_Comma, Qt::ControlModifier);
+        QObject *settings = m_window->findChild<QObject *>(u"settings"_s);
+        QTRY_VERIFY(settings->property("opened").toBool());
+        find<QQuickItem>(u"settingSearch"_s)->forceActiveFocus();
+        find(u"settingSearch"_s)->setProperty("text", u"port"_s);
+        key(Qt::Key_Return);
+        QVERIFY(settings->property("opened").toBool());
+        QTRY_VERIFY(find(u"port"_s));
+        find<QQuickItem>(u"port"_s)->forceActiveFocus();
+        find(u"port"_s)->setProperty("text", u"7100"_s);
+        key(Qt::Key_Return);
+        QTRY_VERIFY(!settings->property("visible").toBool());
+        QCOMPARE(m_demo->settings().value(u"port"_s).toInt(), 7100);
+    }
+
     void speedsOfADayAreKept()
     {
         SpeedLog log;
@@ -1651,7 +2007,7 @@ private slots:
         }
         for (const QString &one : {u"viewFeeds"_s, u"viewSearch"_s})
             QVERIFY(find(one));
-        for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"finishing"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"rulesWindow"_s, u"statistics"_s, u"program"_s, u"sure"_s, u"addWindow"_s, u"feedDialog"_s})
+        for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"finishing"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"rulesWindow"_s, u"keysWindow"_s, u"statistics"_s, u"program"_s, u"sure"_s, u"addWindow"_s, u"feedDialog"_s})
         {
             QObject *dialog = m_window->findChild<QObject *>(name);
             QVERIFY2(dialog, qPrintable(name));

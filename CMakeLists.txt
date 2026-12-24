@@ -39,7 +39,7 @@ qt_add_qml_module(window
     SOURCES
         src/torrent.h
         src/torrentmodel.h src/torrentmodel.cpp
-        src/rows.h src/rowselection.h src/rowselection.cpp
+        src/hands.h src/rows.h src/rowselection.h src/rowselection.cpp
         src/filemodel.h src/filemodel.cpp
         src/speed.h src/speed.cpp
         src/piecebar.h src/piecebar.cpp
@@ -58,7 +58,7 @@ qt_add_qml_module(window
         qml/InfoTable.qml qml/Lines.qml qml/LookArea.qml qml/Speed.qml qml/About.qml
         qml/LookChoice.qml qml/Heading.qml qml/ChoiceLine.qml qml/FolderLine.qml qml/ShareLimits.qml qml/AddOptions.qml
         qml/AddWindow.qml qml/LimitsWindow.qml qml/CategoryDialog.qml qml/MakeWindow.qml qml/WatchWindow.qml
-        qml/NameLine.qml qml/FeedsView.qml qml/RulesWindow.qml qml/FindView.qml
+        qml/NameLine.qml qml/LookTab.qml qml/KeysWindow.qml qml/LookHandle.qml qml/FeedsView.qml qml/RulesWindow.qml qml/FindView.qml
         qml/Journal.qml qml/Statistics.qml qml/Lock.qml qml/Finishing.qml qml/Program.qml qml/TakeOverWindow.qml
     RESOURCES ${icons}
 )

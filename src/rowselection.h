@@ -27,6 +27,8 @@ public:
     /** For the right button: a click on a selected row leaves the selection as it is. */
     Q_INVOKABLE void press(int row);
     Q_INVOKABLE void move(int by, bool extend);
+    /** Goes to another row without selecting it; then a toggling click on the current row selects single ones. */
+    Q_INVOKABLE void walk(int by);
     Q_INVOKABLE void all();
 
 signals:

@@ -85,6 +85,27 @@ FocusScope {
         Keys.onUpPressed: go(currentIndex - 1)
         Keys.onDownPressed: go(currentIndex + 1)
         Keys.onDeletePressed: feedMenu.remove()
+        Keys.onPressed: event => {
+            const one = currentIndex < 2 ? null : root.lines[currentIndex - 2]
+            const shut = root.closed.includes(one?.path)
+            if (Look.menuKey(event))
+                feedMenu.openAt(currentItem)
+            else if (event.key === Qt.Key_Home)
+                go(0)
+            else if (event.key === Qt.Key_End)
+                go(count - 1)
+            else if (event.key === Qt.Key_F2 && one)
+                feedMenu.rename()
+            else if (event.key === Qt.Key_Right && one?.folder)
+                shut ? root.closed = root.closed.filter(path => path !== one.path) : go(currentIndex + 1)
+            else if (event.key === Qt.Key_Left && one?.folder && !shut)
+                root.closed = root.closed.concat([one.path])
+            else if (event.key === Qt.Key_Left && one?.path.includes("\\"))
+                root.choose(one.path.slice(0, one.path.lastIndexOf("\\")), false)
+            else
+                return
+            event.accepted = true
+        }
         delegate: AbstractButton {
             id: line
             required property int index
@@ -102,7 +123,7 @@ FocusScope {
             background: Rectangle {
                 radius: Look.radius
                 color: line.chosen ? Look.marked : line.hovered ? Look.hover : "transparent"
-                border { width: line.chosen && side.activeFocus ? 1 : 0; color: Look.accent }
+                border { width: line.chosen && side.activeFocus && Look.keys ? 2 : 0; color: Look.accent }
             }
             contentItem: Item {
                 AbstractButton {
@@ -161,7 +182,7 @@ FocusScope {
         SplitView {
             anchors { fill: parent; leftMargin: 1; topMargin: 1 }
             orientation: Qt.Vertical
-            handle: Rectangle { implicitHeight: 5; color: SplitHandle.hovered || SplitHandle.pressed ? Look.accent : Look.window }
+            handle: LookHandle { panel: reader; least: 100 }
             Rectangle {
                 SplitView.fillHeight: true
                 SplitView.minimumHeight: 120
@@ -181,7 +202,7 @@ FocusScope {
                     onCurrentChanged: if (current >= 0 && chosen.length === 1) root.show(chosen[0])
                     onChosenChanged: if (chosen.length === 1) root.show(chosen[0])
                     onOpened: id => root.take([id])
-                    onMenuWanted: if (chosen.length > 0) articleMenu.popup()
+                    onMenuWanted: if (chosen.length > 0) articleMenu.openAt(table.markOfCurrent)
                 }
             }
             Rectangle {
@@ -212,6 +233,29 @@ FocusScope {
                     clip: true
                     boundsBehavior: Flickable.StopAtBounds
                     ScrollBar.vertical: Bar {}
+                    activeFocusOnTab: contentHeight > height || links.all.length > 0 || activeFocus
+                    Keys.onPressed: event => {
+                        if (Look.menuKey(event) || event.key === Qt.Key_Return || event.key === Qt.Key_Enter)
+                            links.openAt(top)
+                        else
+                            Look.scroll(page, event)
+                    }
+                    Rectangle { parent: page; z: 2; anchors.fill: parent; visible: page.activeFocus && Look.keys; color: "transparent"; radius: Look.radius; border { width: 2; color: Look.accent } }
+                    // Links in the text are for the mouse; this menu has them for the keyboard.
+                    LookMenu {
+                        id: links
+                        objectName: "articleLinks"
+                        readonly property var all: {
+                            const found = []
+                            const plain = text => text.replace(/<[^>]*>/g, "").replace(/&amp;/g, "&").trim();
+                            (root.article?.text ?? "").replace(/<a\s[^>]*href="([^"]+)"[^>]*>([^]*?)<\/a>/gi, (whole, to, text) => found.push({ to: plain(to), text: plain(text) || to }))
+                            return found
+                        }
+                        Repeater {
+                            model: links.all
+                            LookMenuItem { required property var modelData; text: modelData.text; onTriggered: words.linkActivated(modelData.to) }
+                        }
+                    }
                     TextEdit {
                         id: words
                         objectName: "articleText"
@@ -253,7 +297,9 @@ FocusScope {
         LookMenuItem { text: qsTr("New feed…"); onTriggered: editing.ask(null) }
         LookMenuItem { visible: !!root.item && !root.item.folder; text: qsTr("Address and pace…"); onTriggered: editing.ask(root.item) }
         LookMenuItem { visible: !!root.item && !root.item.folder; text: qsTr("Copy the address"); onTriggered: root.engine.copyText(root.item.url) }
+        function rename() { renameItem.triggered() }
         LookMenuItem {
+            id: renameItem
             visible: !!root.item
             text: qsTr("Rename…")
             onTriggered: {
