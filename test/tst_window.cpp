@@ -1264,11 +1264,11 @@ private slots:
         QTRY_COMPARE(details->height(), 80.0);
         for (int i = 0; i < 60; ++i)
             QTest::keyClick(m_window, Qt::Key_Up);
-        QTRY_VERIFY(find<QQuickItem>(u"torrents"_s)->height() >= 119);
+        QTRY_VERIFY(std::abs(find<QQuickItem>(u"torrents"_s)->height() - 120) <= 1);
+        // The keys pressed in vain are not counted: one the other way is seen at once.
+        const qreal highest = details->height();
         key(Qt::Key_Down);
-        const qreal lower = details->height();
-        QTRY_VERIFY(find<QQuickItem>(u"torrents"_s)->height() > 120);
-        QCOMPARE(details->height(), lower);
+        QTRY_COMPARE(details->height(), highest - 24);
 
         // Groups at the side: a heading makes a new one, a category has its menu.
         auto *side = find<QQuickItem>(u"filters"_s);
