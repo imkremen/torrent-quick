@@ -28,6 +28,13 @@ def make(root, piece=65536):
     info |= {'name': root.name, 'piece length': piece, 'pieces': b''.join(hashlib.sha1(data[i:i+piece]).digest() for i in range(0, len(data), piece))}
     return benc({'info': info}), hashlib.sha1(benc(info)).hexdigest()
 def same(a, b):
+    """The last bytes may still be on their way to the disk when a torrent is complete."""
+    end = time.time() + 10
+    while not equal(a, b):
+        if time.time() > end: return False
+        time.sleep(.3)
+    return True
+def equal(a, b):
     a, b = pathlib.Path(a), pathlib.Path(b)
     if a.is_file(): return b.is_file() and a.read_bytes() == b.read_bytes()
     return all((b / f.relative_to(a)).is_file() and f.read_bytes() == (b / f.relative_to(a)).read_bytes() for f in a.rglob('*') if f.is_file())
