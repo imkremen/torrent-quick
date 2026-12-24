@@ -23,7 +23,7 @@ Item {
         line: Look.line
         textSize: Look.textSize - 2
         Accessible.role: Accessible.Chart
-        Accessible.name: qsTr("Speeds: %1 down, %2 up").arg(root.engine.down).arg(root.engine.up)
+        Accessible.name: qsTr("Speeds: %1 down, %2 up").arg(root.engine.list.down).arg(root.engine.list.up)
     }
     Flickable {
         id: legend

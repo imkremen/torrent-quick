@@ -30,13 +30,13 @@ LookDialog {
         problem = ""
         about = {}
         // Kept from the last time, as many torrents go the same way.
-        const usual = engine.usualOptions()
+        const usual = engine.adding.usualOptions()
         const kept = memory.value("addOptions", {})
         if (memory.value("keepAddOptions", false))
             options.put(Object.assign({}, usual, kept, given))
         else
             options.put(Object.assign({}, usual, given))
-        engine.look(waiting[0])
+        engine.adding.look(waiting[0])
     }
     function done() {
         waiting = waiting.slice(1)
@@ -57,7 +57,7 @@ LookDialog {
     // Closing is up to next(), as another one may follow.
     check: () => {
         const wanted = wish()
-        const wrong = engine.addLooked(wanted)
+        const wrong = engine.adding.addLooked(wanted)
         if (!wrong) {
             memory.setValue("addOptions", { folder: wanted.folder, category: wanted.category, tags: wanted.tags, managed: wanted.managed })
             const most = memory.value("folderHistory", 8)
@@ -69,12 +69,12 @@ LookDialog {
     }
     onClosed: {
         given = {}
-        engine.dropLooked()
+        engine.adding.dropLooked()
         waiting = []
     }
 
     Connections {
-        target: root.engine
+        target: root.engine.adding
         function onLooked(about) {
             if (about.source !== root.waiting[0])
                 return
@@ -120,8 +120,8 @@ LookDialog {
             Row {
                 visible: !!root.about.known
                 spacing: 8
-                LookButton { text: qsTr("All"); onClicked: root.engine.newFiles.setAll(true) }
-                LookButton { text: qsTr("None"); onClicked: root.engine.newFiles.setAll(false) }
+                LookButton { text: qsTr("All"); onClicked: root.engine.adding.newFiles.setAll(true) }
+                LookButton { text: qsTr("None"); onClicked: root.engine.adding.newFiles.setAll(false) }
             }
             Rectangle {
                 width: parent.width
@@ -129,7 +129,7 @@ LookDialog {
                 radius: Look.radius
                 color: Look.list
                 border.color: Look.line
-                Files { id: files; objectName: "newFiles"; anchors { fill: parent; margins: 1 } engine: root.engine; files: root.engine.newFiles; fresh: true; empty: root.about.waiting ?? qsTr("The files are not known yet") }
+                Files { id: files; objectName: "newFiles"; anchors { fill: parent; margins: 1 } engine: root.engine; files: root.engine.adding.newFiles; fresh: true; empty: root.about.waiting ?? qsTr("The files are not known yet") }
             }
             LookCheck { text: qsTr("Keep folder, category and tags for the next one"); checked: root.memory.value("keepAddOptions", false); onToggled: root.memory.setValue("keepAddOptions", checked) }
             LookButton {
@@ -151,7 +151,7 @@ LookDialog {
     property var rest: null
     onAboutChanged: {
         if (rest && about.hash && waiting.length > 0) {
-            engine.addLooked(rest)
+            engine.adding.addLooked(rest)
             Qt.callLater(done)
         }
     }

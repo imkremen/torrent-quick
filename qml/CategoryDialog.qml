@@ -13,7 +13,7 @@ LookDialog {
         fresh = !before
         give = forSelected
         name.text = before || (below ? below + "/" : "")
-        const now = before ? engine.categoryOptions(before) : {}
+        const now = before ? engine.list.categoryOptions(before) : {}
         folder.text = now.folder ?? ""
         unfinished.value = now.unfinished
         unfinishedFolder.text = now.unfinishedFolder ?? ""
@@ -30,9 +30,9 @@ LookDialog {
         const options = { folder: folder.text.trim(), limits: limits.value }
         if (unfinished.value !== undefined)
             Object.assign(options, { unfinished: unfinished.value, unfinishedFolder: unfinishedFolder.text.trim() })
-        const wrong = engine.putCategory(name.text.trim(), options)
+        const wrong = engine.list.putCategory(name.text.trim(), options)
         if (!wrong && give)
-            engine.setCategory(name.text.trim())
+            engine.list.setCategory(name.text.trim())
         return wrong
     }
 

@@ -59,7 +59,8 @@ puts new texts into a file for translators; Qt Linguist opens it. Another langua
 ## How it is put together
 
 - `engine` — qBittorrent as a git submodule. Only its `src/base` is built, and nothing in it is changed. For a newer release, check out its tag there and run the tests.
-- `src/engine` — what the window needs of an engine; `src/qbtengine` is the real one, `src/demo` pretends
+- `src/engine`, `src/torrentlist`, `src/adding` — what the window needs of an engine: the whole, its torrents, and new ones. `src/qbtengine`, `src/qbtlist`, `src/qbtadding` are the real ones, `src/demo`, `src/demolist`, `src/demoadding` pretend
+- `src/options` — how the numbers of qBittorrent's engine are called here; no other part of the program sees them
 - `src/torrentmodel` — filter, search and order in one model. QSortFilterProxyModel took about 700–1000 ms for one update of 20,000 torrents, this one needs 1–6 ms, and the window some 10–35 ms to show it.
 - `src/backdrop` — what only Windows 11 needs
 - `src/tray`, `src/handover`, `src/memory` — icon beside the clock, second start, what the window remembers
@@ -68,7 +69,7 @@ puts new texts into a file for translators; Qt Linguist opens it. Another langua
 - `src/filemodel` — the files of a torrent as a tree
 - `src/rowselection` — selection of whole rows
 - `qml/Look.qml` — all colours and measures of the three looks
-- `test/tst_window` uses the window with mouse and keyboard, in every look, language and size; `test/tst_engine` downloads from a second client over 127.0.0.1; `test/package.py` uses a finished package by its command line and web interface, also when it is killed, the system ends or its files are spoiled
+- `test/tst_window` uses the window with mouse and keyboard, in every look, language and size; `test/tst_engine` downloads from a second client over 127.0.0.1; `test/both.h` holds the rules that both of them check, one with the pretended engine and one with the real one; `test/package.py` uses a finished package by its command line and web interface, also when it is killed, the system ends or its files are spoiled
 
 ## Not done or not known
 

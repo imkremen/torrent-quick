@@ -34,8 +34,8 @@ Flickable {
         width: root.width - 14
         spacing: 8
 
-        Pieces { objectName: "pieces"; width: parent.width; title: qsTr("Downloaded"); values: root.engine.pieces; visible: values.length > 0 }
-        Pieces { width: parent.width; title: qsTr("Others have"); values: root.engine.spread; visible: values.length > 0 }
+        Pieces { objectName: "pieces"; width: parent.width; title: qsTr("Downloaded"); values: root.engine.list.pieces; visible: values.length > 0 }
+        Pieces { width: parent.width; title: qsTr("Others have"); values: root.engine.list.spread; visible: values.length > 0 }
         Grid {
             width: parent.width
             columns: Math.max(1, Math.floor(width / (root.nameWidth + root.valueWidth + 18)))

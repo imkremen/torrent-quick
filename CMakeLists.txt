@@ -47,8 +47,8 @@ qt_add_qml_module(window
         src/desktop.h src/desktop.cpp src/languages.h src/languages.cpp
         src/memory.h src/memory.cpp
         src/feeds.h src/finder.h
-        src/engine.h src/engine.cpp
-        src/demo.h src/demo.cpp src/demoparts.h src/demoparts.cpp
+        src/torrentlist.h src/torrentlist.cpp src/adding.h src/adding.cpp src/engine.h src/engine.cpp
+        src/demolist.h src/demolist.cpp src/demoadding.h src/demoadding.cpp src/demo.h src/demo.cpp src/demoparts.h src/demoparts.cpp
     QML_FILES
         qml/Look.qml qml/Main.qml qml/Glyph.qml qml/ToolAction.qml qml/SearchBox.qml
         qml/Filters.qml qml/TorrentTable.qml qml/Details.qml qml/Bar.qml qml/LookMenu.qml qml/LookMenuItem.qml
@@ -86,8 +86,8 @@ endif()
 target_compile_options(window PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 
 if (ENGINE)
-    qt_add_library(qbtengine STATIC src/qbtengine.h src/qbtengine.cpp src/qbtadd.cpp src/qbtmore.cpp src/takeover.h src/takeover.cpp src/adder.h src/maker.h src/maker.cpp src/threads.h src/threads.cpp
-        src/qbtsettings.cpp src/options.h src/qbtfeeds.h src/qbtfeeds.cpp src/qbtfinder.h src/qbtfinder.cpp engine/src/searchengine/searchengine.qrc src/host.h src/host.cpp
+    qt_add_library(qbtengine STATIC src/qbtengine.h src/qbtengine.cpp src/qbtlist.h src/qbtlist.cpp src/qbtadding.h src/qbtadding.cpp src/qbtmore.cpp src/takeover.h src/takeover.cpp src/adder.h src/maker.h src/maker.cpp src/threads.h src/threads.cpp
+        src/qbtsettings.cpp src/options.h src/options.cpp src/qbtfeeds.h src/qbtfeeds.cpp src/qbtfinder.h src/qbtfinder.cpp engine/src/searchengine/searchengine.qrc src/host.h src/host.cpp
         engine/src/app/filelogger.h engine/src/app/filelogger.cpp engine/src/gui/powermanagement/inhibitor.h engine/src/gui/powermanagement/inhibitor.cpp)
     if (WIN32)
         target_sources(qbtengine PRIVATE engine/src/gui/powermanagement/inhibitorwindows.h engine/src/gui/powermanagement/inhibitorwindows.cpp)

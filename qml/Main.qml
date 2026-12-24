@@ -30,7 +30,7 @@ ApplicationWindow {
         if (ask)
             take(sources)
         else
-            sources.forEach(one => engine.add(one))
+            sources.forEach(one => engine.adding.add(one))
     }
 
     function askToAdd() { adding.open() }
@@ -54,10 +54,15 @@ ApplicationWindow {
         if (asks)
             fresh.ask(all, options)
         else
-            all.forEach(one => engine.add(one, options))
+            all.forEach(one => engine.adding.add(one, options))
     }
     /** Came while the window was locked. */
     property var held: []
+    Connections {
+        target: window.engine.adding
+        function onAlreadyHere(name) { question.ask("", qsTr("“%1” is here already. Add the trackers of the new source to it?").arg(name), qsTr("Add trackers"), () => window.engine.adding.mergeTrackers()) }
+        function onMoreInside(id, name, count) { question.ask("", qsTr("“%1” holds %2 torrent file(s). Add them too?").arg(name).arg(count), qsTr("Add"), () => window.engine.adding.addInside(id)) }
+    }
     Connections {
         target: window.engine
         function onLockedChanged() {
@@ -76,8 +81,6 @@ ApplicationWindow {
                 window.finishWith(action)
             }
         }
-        function onAlreadyHere(name) { question.ask("", qsTr("“%1” is here already. Add the trackers of the new source to it?").arg(name), qsTr("Add trackers"), () => window.engine.mergeTrackers()) }
-        function onMoreInside(id, name, count) { question.ask("", qsTr("“%1” holds %2 torrent file(s). Add them too?").arg(name).arg(count), qsTr("Add"), () => window.engine.addInside(id)) }
     }
     function finishWith(action: string) {
         engine.finishWith(action)
@@ -110,17 +113,17 @@ ApplicationWindow {
         if (memory.value("askRemove", true))
             sure.open()
         else
-            engine.removeSelected(false)
+            engine.list.removeSelected(false)
     }
     function doubleClicked() {
-        const finished = [1, 2].includes(engine.selection.currentRow >= 0 ? engine.torrents.stateOf(engine.selection.currentRow) : -1)
+        const finished = [1, 2].includes(engine.list.selection.currentRow >= 0 ? engine.list.torrents.stateOf(engine.list.selection.currentRow) : -1)
         const action = finished ? memory.value("clickFinished", 2) : memory.value("clickUnfinished", 0)
         if (action === 0)
-            engine.torrents.stateOf(engine.selection.currentRow) === 3 || engine.torrents.stateOf(engine.selection.currentRow) === 2 ? engine.startSelected() : engine.stopSelected()
+            engine.list.torrents.stateOf(engine.list.selection.currentRow) === 3 || engine.list.torrents.stateOf(engine.list.selection.currentRow) === 2 ? engine.list.startSelected() : engine.list.stopSelected()
         else if (action === 1)
-            engine.openContent()
+            engine.list.openContent()
         else if (action === 2)
-            engine.openFolder()
+            engine.list.openFolder()
         else if (action === 3)
             limiting.open()
     }
@@ -131,7 +134,7 @@ ApplicationWindow {
         Qt.quit()
     }
     function askToQuit() {
-        const active = engine.counts[6] ?? 0
+        const active = engine.list.counts[6] ?? 0
         if (active > 0 && memory.value("askQuit", true)) {
             show()
             raise()
@@ -202,10 +205,10 @@ ApplicationWindow {
     minimumWidth: 640
     minimumHeight: 400
     visible: false // until it stands where it stood
-    title: kept("titleSpeed", false) ? qsTr("↓ %1  ↑ %2 – Torrents").arg(engine.down).arg(engine.up) : qsTr("Torrents")
+    title: kept("titleSpeed", false) ? qsTr("↓ %1  ↑ %2 – Torrents").arg(engine.list.down).arg(engine.list.up) : qsTr("Torrents")
     color: backdrop && Look.name === "fluent" ? "transparent" : Look.window
 
-    Binding { target: window.engine.torrents; property: "hideZero"; value: window.kept("hideZero", 0) }
+    Binding { target: window.engine.list.torrents; property: "hideZero"; value: window.kept("hideZero", 0) }
 
     Component.onCompleted: {
         Look.wantedName = look
@@ -223,9 +226,9 @@ ApplicationWindow {
     Shortcut { sequence: "Alt+2"; enabled: window.engine.ready && window.kept("showFeeds", true); onActivated: window.view = "feeds" }
     Shortcut { sequence: "Alt+3"; enabled: window.engine.ready && window.kept("showSearch", true); onActivated: window.view = "search" }
     Shortcut { sequence: "Ctrl+L"; onActivated: window.lockNow() }
-    Shortcut { sequence: "F2"; enabled: table.activeFocus && window.engine.selection.count === 1; onActivated: actions.asked("rename") }
+    Shortcut { sequence: "F2"; enabled: table.activeFocus && window.engine.list.selection.count === 1; onActivated: actions.asked("rename") }
     Shortcut { sequences: [StandardKey.Preferences, "Ctrl+,"]; enabled: window.engine.ready; onActivated: settings.open() }
-    Shortcut { sequences: [StandardKey.Delete]; enabled: table.activeFocus && window.engine.selection.count > 0; onActivated: window.removeSelected() }
+    Shortcut { sequences: [StandardKey.Delete]; enabled: table.activeFocus && window.engine.list.selection.count > 0; onActivated: window.removeSelected() }
 
     RowLayout {
         id: tools
@@ -233,10 +236,10 @@ ApplicationWindow {
         spacing: 2
 
         ToolAction { glyph: "list-add"; text: qsTr("Add"); enabled: window.engine.ready; onClicked: adding.open() }
-        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "list-remove"; text: qsTr("Remove"); enabled: window.view === "torrents" && window.engine.selection.count > 0; onClicked: window.removeSelected() }
+        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "list-remove"; text: qsTr("Remove"); enabled: window.view === "torrents" && window.engine.list.selection.count > 0; onClicked: window.removeSelected() }
         Rectangle { opacity: window.view === "torrents" ? 1 : 0; implicitWidth: 1; implicitHeight: 20; color: Look.line; Layout.leftMargin: 6; Layout.rightMargin: 6 }
-        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-start"; text: qsTr("Start"); enabled: window.view === "torrents" && window.engine.selection.count > 0; onClicked: window.engine.startSelected() }
-        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-stop"; text: qsTr("Stop"); enabled: window.view === "torrents" && window.engine.selection.count > 0; onClicked: window.engine.stopSelected() }
+        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-start"; text: qsTr("Start"); enabled: window.view === "torrents" && window.engine.list.selection.count > 0; onClicked: window.engine.list.startSelected() }
+        ToolAction { opacity: window.view === "torrents" ? enabled ? 1 : 0.38 : 0; focusPolicy: window.view === "torrents" ? Qt.TabFocus : Qt.NoFocus; glyph: "torrent-stop"; text: qsTr("Stop"); enabled: window.view === "torrents" && window.engine.list.selection.count > 0; onClicked: window.engine.list.stopSelected() }
         Item { Layout.fillWidth: true }
         component ViewTab: AbstractButton {
             id: tab
@@ -270,7 +273,7 @@ ApplicationWindow {
                 if (window.view === "feeds")
                     news.filter = text
                 else
-                    window.engine.torrents.search = text
+                    window.engine.list.torrents.search = text
             }
         }
         ToolAction { glyph: "settings"; text: qsTr("Settings"); enabled: window.engine.ready; onClicked: settings.open(); Layout.leftMargin: 4 }
@@ -296,7 +299,7 @@ ApplicationWindow {
 
     // Each view has a filter of its own.
     onViewChanged: {
-        search.text = view === "feeds" ? news.filter : view === "torrents" ? engine.torrents.search : ""
+        search.text = view === "feeds" ? news.filter : view === "torrents" ? engine.list.torrents.search : ""
         if (view === "torrents")
             table.forceActiveFocus()
     }
@@ -332,8 +335,8 @@ ApplicationWindow {
         width: shown ? 190 : 0
         readonly property bool shown: window.kept("showFilters", true)
         hideEmpty: window.kept("hideEmpty", false)
-        onWanted: (what, name) => what === "removeCategory" ? window.askFirst("askTagRemoval", qsTr("Remove the category “%1”? Its torrents stay.").arg(name), qsTr("Remove"), () => window.engine.removeCategory(name))
-            : what === "removeTag" ? window.askFirst("askTagRemoval", qsTr("Remove the tag “%1”? Its torrents stay.").arg(name), qsTr("Remove"), () => window.engine.removeTag(name))
+        onWanted: (what, name) => what === "removeCategory" ? window.askFirst("askTagRemoval", qsTr("Remove the category “%1”? Its torrents stay.").arg(name), qsTr("Remove"), () => window.engine.list.removeCategory(name))
+            : what === "removeTag" ? window.askFirst("askTagRemoval", qsTr("Remove the tag “%1”? Its torrents stay.").arg(name), qsTr("Remove"), () => window.engine.list.removeTag(name))
             : what === "tag" ? naming.ask(what, name, false) : grouping.ask(what === "editCategory" ? name : "", false, what === "subcategory" ? name : "")
     }
 
@@ -364,7 +367,7 @@ ApplicationWindow {
                 id: details
                 objectName: "details"
                 engine: window.engine
-                visible: window.engine.selection.count > 0
+                visible: window.engine.list.selection.count > 0
                 SplitView.preferredHeight: page === "about" ? heights.about : heights.files
                 SplitView.minimumHeight: 80
             }
@@ -381,7 +384,7 @@ ApplicationWindow {
             textFormat: Text.PlainText
             x: 20
             anchors.verticalCenter: parent.verticalCenter
-            text: (window.engine.paused ? qsTr("Everything is paused") + "  ·  " : "") + qsTr("%1 shown, %2 selected").arg(window.engine.torrents.shown).arg(window.engine.selection.count)
+            text: (window.engine.paused ? qsTr("Everything is paused") + "  ·  " : "") + qsTr("%1 shown, %2 selected").arg(window.engine.list.torrents.shown).arg(window.engine.list.selection.count)
             color: Look.dim
             font.pixelSize: Look.textSize - 1
         }
@@ -391,13 +394,13 @@ ApplicationWindow {
             component Fact: Text { anchors.verticalCenter: parent?.verticalCenter; rightPadding: 10; color: Look.dim; font.pixelSize: Look.textSize - 1; textFormat: Text.PlainText }
             Fact {
                 objectName: "connection"
-                readonly property var now: window.engine.down, window.engine.connection()
+                readonly property var now: window.engine.list.down, window.engine.connection()
                 visible: window.engine.ready
                 text: [now.state === 0 ? qsTr("Not connected") : now.state === 1 ? qsTr("Not reachable from outside") : "", now.nodes >= 0 ? qsTr("DHT: %1").arg(now.nodes) : ""].filter(one => one).join("  ·  ")
             }
             // Read again with every update, as the speeds are.
-            Fact { visible: window.kept("ownAddress", false) && !!text; text: window.engine.down, window.engine.ownAddress() }
-            Fact { visible: window.kept("freeSpace", false) && !!free; readonly property string free: window.engine.down, window.engine.freeSpace(); text: qsTr("%1 free").arg(free) }
+            Fact { visible: window.kept("ownAddress", false) && !!text; text: window.engine.list.down, window.engine.ownAddress() }
+            Fact { visible: window.kept("freeSpace", false) && !!free; readonly property string free: window.engine.list.down, window.engine.freeSpace(); text: qsTr("%1 free").arg(free) }
             ToolAction {
                 objectName: "slow"
                 anchors.verticalCenter: parent.verticalCenter
@@ -410,9 +413,9 @@ ApplicationWindow {
             }
             Item { width: 6; height: 1 }
             Glyph { anchors.verticalCenter: parent.verticalCenter; name: "downloading"; color: Look.states[0] }
-            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: window.engine.down; color: Look.text; font.pixelSize: Look.textSize - 1; width: 90 }
+            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: window.engine.list.down; color: Look.text; font.pixelSize: Look.textSize - 1; width: 90 }
             Glyph { anchors.verticalCenter: parent.verticalCenter; name: "upload"; color: Look.states[1] }
-            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: window.engine.up; color: Look.text; font.pixelSize: Look.textSize - 1; width: 80 }
+            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: window.engine.list.up; color: Look.text; font.pixelSize: Look.textSize - 1; width: 80 }
         }
     }
 
@@ -424,7 +427,7 @@ ApplicationWindow {
             if (what === "remove")
                 window.removeSelected()
             else if (what === "recheck")
-                window.askFirst("askRecheck", qsTr("Check the files of %1 torrent(s) again?").arg(window.engine.selection.count), qsTr("Check"), () => window.engine.act(Engine.Recheck))
+                window.askFirst("askRecheck", qsTr("Check the files of %1 torrent(s) again?").arg(window.engine.list.selection.count), qsTr("Check"), () => window.engine.list.act(TorrentList.Recheck))
             else if (what === "move")
                 moving.open()
             else if (what === "export")
@@ -434,7 +437,7 @@ ApplicationWindow {
             else if (what === "category")
                 grouping.ask("", true, "")
             else
-                naming.ask(what, what === "rename" ? window.engine.torrents.text(window.engine.selection.currentRow, 0) : "", true)
+                naming.ask(what, what === "rename" ? window.engine.list.torrents.text(window.engine.list.selection.currentRow, 0) : "", true)
         }
     }
 
@@ -447,12 +450,12 @@ ApplicationWindow {
     FolderDialog {
         id: moving
         title: qsTr("Move the files to")
-        onAccepted: window.engine.moveTo(Paths.local(selectedFolder))
+        onAccepted: window.engine.list.moveTo(Paths.local(selectedFolder))
     }
     FolderDialog {
         id: exporting
         title: qsTr("Save torrent files in")
-        onAccepted: window.engine.exportTo(Paths.local(selectedFolder))
+        onAccepted: window.engine.list.exportTo(Paths.local(selectedFolder))
     }
 
     LookDialog {
@@ -567,11 +570,11 @@ ApplicationWindow {
     LookDialog {
         id: sure
         objectName: "sure"
-        title: qsTr("Remove %1 torrent(s) from the list?").arg(window.engine.selection.count)
+        title: qsTr("Remove %1 torrent(s) from the list?").arg(window.engine.list.selection.count)
         accept: qsTr("Remove")
         onAboutToShow: withFiles.checked = false
         onClosed: table.forceActiveFocus()
-        onAccepted: window.engine.removeSelected(withFiles.checked)
+        onAccepted: window.engine.list.removeSelected(withFiles.checked)
 
         LookCheck {
             id: withFiles

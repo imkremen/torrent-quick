@@ -173,9 +173,9 @@ namespace
         run("scroll by three rows", 200, [&](const int i) { table->setProperty("contentY", std::min(reach, i * 84.0)); });
         run("jump anywhere", 100, [&](const int i) { table->setProperty("contentY", reach * ((i * 37) % 100) / 100); });
         run("update of one second", 40, [&](int) { demo.tick(); });
-        run("order by a column", 24, [&](const int i) { demo.torrents()->orderBy(i / 2); });
-        run("search", 12, [&](const int i) { demo.torrents()->setSearch(i % 2 ? QString() : u"ubuntu 2"_s); });
-        run("select all, then one", 12, [&](const int i) { i % 2 ? demo.selection()->click(3, false, false) : demo.selection()->all(); });
+        run("order by a column", 24, [&](const int i) { demo.list()->torrents()->orderBy(i / 2); });
+        run("search", 12, [&](const int i) { demo.list()->torrents()->setSearch(i % 2 ? QString() : u"ubuntu 2"_s); });
+        run("select all, then one", 12, [&](const int i) { i % 2 ? demo.list()->selection()->click(3, false, false) : demo.list()->selection()->all(); });
     }
 }
 
@@ -362,8 +362,8 @@ static int run(int argc, char *argv[], QStringList &again)
     }
     else if (const QString file = options.value(u"shot"_s); !file.isEmpty())
     {
-        torrents->selection()->click(2, false, false);
-        torrents->selection()->click(4, false, true);
+        torrents->list()->selection()->click(2, false, false);
+        torrents->list()->selection()->click(4, false, true);
         QTimer::singleShot(700, window, [=] { QCoreApplication::exit(window->grabWindow().save(file) ? 0 : 1); });
     }
     const int result = app.exec();

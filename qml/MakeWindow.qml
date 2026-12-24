@@ -24,7 +24,7 @@ LookDialog {
         made = ""
         percent = 0
         busy = true
-        engine.make(Object.assign(job(), { file: file }))
+        engine.adding.make(Object.assign(job(), { file: file }))
     }
 
     title: qsTr("Make a torrent")
@@ -34,7 +34,7 @@ LookDialog {
     closePolicy: busy ? Popup.NoAutoClose : Popup.CloseOnEscape
     check: () => {
         if (busy) {
-            engine.stopMaking()
+            engine.adding.stopMaking()
             busy = false
         } else {
             target.open()
@@ -42,10 +42,10 @@ LookDialog {
         return " " // stays open, as making takes its time
     }
     onAboutToShow: made = ""
-    onClosed: if (busy) { engine.stopMaking(); busy = false }
+    onClosed: if (busy) { engine.adding.stopMaking(); busy = false }
 
     Connections {
-        target: root.engine
+        target: root.engine.adding
         function onMaking(percent) { root.percent = percent }
         function onMade(file, problem) {
             root.busy = false
@@ -81,7 +81,7 @@ LookDialog {
             value: 0
             choices: [{ value: 0, text: qsTr("as fits") }].concat(Array.from({ length: 14 }, (one, at) => 16384 * 2 ** at).map(size => ({ value: size, text: size < 1048576 ? qsTr("%1 KiB").arg(size / 1024) : qsTr("%1 MiB").arg(size / 1048576) })))
         }
-        LookButton { id: count; anchors.right: parent.right; width: 160; property int pieces: -1; enabled: root.ready; text: pieces < 0 ? qsTr("How many pieces?") : qsTr("%1 pieces").arg(pieces); onClicked: pieces = root.engine.piecesOf(root.job()) }
+        LookButton { id: count; anchors.right: parent.right; width: 160; property int pieces: -1; enabled: root.ready; text: pieces < 0 ? qsTr("How many pieces?") : qsTr("%1 pieces").arg(pieces); onClicked: pieces = root.engine.adding.piecesOf(root.job()) }
         Connections { target: pieceSize; function onValueChanged() { count.pieces = -1 } }
         Connections { target: path; function onTextChanged() { count.pieces = -1 } }
     }

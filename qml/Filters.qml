@@ -9,33 +9,33 @@ ListView {
     readonly property var names: [qsTr("All"), qsTr("Downloading"), qsTr("Seeding"), qsTr("Completed"), qsTr("Running"), qsTr("Stopped"), qsTr("Active"), qsTr("Checking"), qsTr("Errored")]
     readonly property var glyphs: ["filter-all", "downloading", "upload", "checked-completed", "torrent-start", "torrent-stop", "filter-active", "force-recheck", "error"]
     /** Which trackers are listed: troubles only when there are some. Counts change every second, this hardly ever. */
-    readonly property string trackers: engine.trackers.length <= 4 ? "" : engine.trackers.map((one, at) => at < 1 || at > 3 || one.count > 0 || engine.torrents.tracker === one.filter ? at : -1).filter(at => at >= 0).join()
+    readonly property string trackers: engine.list.trackers.length <= 4 ? "" : engine.list.trackers.map((one, at) => at < 1 || at > 3 || one.count > 0 || engine.list.torrents.tracker === one.filter ? at : -1).filter(at => at >= 0).join()
     // Groups with nothing but "none" are not worth a line.
     readonly property var lines: {
         const group = (kind, count) => Array.from({ length: count > 1 ? count : 0 }, (one, at) => ({ kind: kind, at: at }))
         const heading = kind => [{ kind: "heading", at: kind }]
-        return shownStates.split(",").map(at => ({ kind: "state", at: Number(at) })).concat(heading("category"), group("category", engine.categories.length), heading("tag"), group("tag", engine.tags.length)
+        return shownStates.split(",").map(at => ({ kind: "state", at: Number(at) })).concat(heading("category"), group("category", engine.list.categories.length), heading("tag"), group("tag", engine.list.tags.length)
             , trackers ? heading("tracker").concat(trackers.split(",").map(at => ({ kind: "tracker", at: Number(at) }))) : [])
     }
 
     /** States without a torrent take no line, but for "All" and the chosen one. */
     property bool hideEmpty: false
-    readonly property string shownStates: names.map((name, at) => !hideEmpty || at === 0 || engine.counts[at] > 0 || engine.torrents.filter === at ? at : -1).filter(at => at >= 0).join()
+    readonly property string shownStates: names.map((name, at) => !hideEmpty || at === 0 || engine.list.counts[at] > 0 || engine.list.torrents.filter === at ? at : -1).filter(at => at >= 0).join()
 
     signal wanted(what: string, name: string)
 
     /** The entry of the engine a line stands for; lists may be shorter for a moment. */
     function groupOf(line: var): var {
-        return ({ category: engine.categories, tag: engine.tags, tracker: engine.trackers })[line?.kind]?.[line.at]
+        return ({ category: engine.list.categories, tag: engine.list.tags, tracker: engine.list.trackers })[line?.kind]?.[line.at]
     }
     /** Shows only what the line stands for; for a group that is chosen already, everything again. */
     function choose(index: int) {
         currentIndex = index
         const line = lines[index]
         if (line.kind === "state")
-            engine.torrents.filter = line.at
+            engine.list.torrents.filter = line.at
         else if (line.kind !== "heading")
-            engine.torrents[line.kind] = engine.torrents[line.kind] === groupOf(line).filter ? "" : groupOf(line).filter
+            engine.list.torrents[line.kind] = engine.list.torrents[line.kind] === groupOf(line).filter ? "" : groupOf(line).filter
     }
     function step(by: int) {
         let next = currentIndex + by
@@ -45,7 +45,7 @@ ListView {
             return
         currentIndex = next
         if (lines[next].kind === "state")
-            engine.torrents.filter = lines[next].at
+            engine.list.torrents.filter = lines[next].at
     }
 
     model: lines.length
@@ -72,8 +72,8 @@ ListView {
         readonly property bool heading: kind === "heading"
         readonly property var group: filters.groupOf(line)
         readonly property string name: group?.name ?? ""
-        readonly property int number: (kind === "state" ? filters.engine.counts[line.at] : group?.count) ?? 0
-        readonly property bool chosen: kind === "state" ? filters.engine.torrents.filter === line.at : !!group && filters.engine.torrents[kind] === group.filter
+        readonly property int number: (kind === "state" ? filters.engine.list.counts[line.at] : group?.count) ?? 0
+        readonly property bool chosen: kind === "state" ? filters.engine.list.torrents.filter === line.at : !!group && filters.engine.list.torrents[kind] === group.filter
         readonly property var none: ({ category: [qsTr("No category")], tag: [qsTr("No tag")], tracker: [qsTr("No tracker"), qsTr("With an error"), qsTr("Not reached"), qsTr("With a warning")] })
 
         width: ListView.view.width - (filters.interactive ? 12 : 0) // beside the scroll bar

@@ -13,6 +13,7 @@
 #include <QXmlStreamReader>
 #include <QtTest>
 
+#include "both.h"
 #include "demo.h"
 #include "desktop.h"
 #include "handover.h"
@@ -56,12 +57,12 @@ class TestWindow final : public QObject
     QList<int> selected() const
     {
         QList<int> rows;
-        for (const QModelIndex &index : m_demo->selection()->selectedRows())
+        for (const QModelIndex &index : m_demo->list()->selection()->selectedRows())
             rows.append(index.row());
         std::ranges::sort(rows);
         return rows;
     }
-    QString name(const int row) const { return m_demo->torrents()->index(row, 0).data().toString(); }
+    QString name(const int row) const { return m_demo->list()->torrents()->index(row, 0).data().toString(); }
     /** Saves a picture into the folder of TORRENT_QUICK_SHOTS, to look at by eye. */
     void shot(const QString &name) const
     {
@@ -174,6 +175,8 @@ class TestWindow final : public QObject
 
     static constexpr int Look_row = 30; // of the look the tests run with
 
+    static Both::Sources pretended() { return {u"one"_s, u"two"_s, u"wrong"_s}; }
+
 private slots:
     void initTestCase()
     {
@@ -198,17 +201,17 @@ private slots:
 
     void modelsKeepTheRules()
     {
-        QAbstractItemModelTester tester {m_demo->torrents(), QAbstractItemModelTester::FailureReportingMode::QtTest};
-        m_demo->torrents()->orderBy(TorrentModel::Down);
+        QAbstractItemModelTester tester {m_demo->list()->torrents(), QAbstractItemModelTester::FailureReportingMode::QtTest};
+        m_demo->list()->torrents()->orderBy(TorrentModel::Down);
         for (int i = 0; i < 5; ++i)
             m_demo->tick();
-        m_demo->add({});
-        m_demo->torrents()->setFilter(TorrentModel::Seeding);
-        m_demo->selection()->all();
-        m_demo->removeSelected(false);
-        QCOMPARE(m_demo->torrents()->rowCount(), 0);
-        m_demo->torrents()->setFilter(TorrentModel::All);
-        QVERIFY(m_demo->torrents()->rowCount() > 0);
+        m_demo->adding()->add({});
+        m_demo->list()->torrents()->setFilter(TorrentModel::Seeding);
+        m_demo->list()->selection()->all();
+        m_demo->list()->removeSelected(false);
+        QCOMPARE(m_demo->list()->torrents()->rowCount(), 0);
+        m_demo->list()->torrents()->setFilter(TorrentModel::All);
+        QVERIFY(m_demo->list()->torrents()->rowCount() > 0);
     }
 
     void clicksSelectRows()
@@ -257,18 +260,18 @@ private slots:
     {
         click(6);
         const QString chosen = name(6);
-        const int id = m_demo->torrents()->at(6).id;
+        const int id = m_demo->list()->torrents()->at(6).id;
         QTest::mouseClick(m_window, Qt::LeftButton, {}, title(100)); // by name
-        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Name));
+        QCOMPARE(m_demo->list()->torrents()->orderColumn(), int(TorrentModel::Name));
         QCOMPARE(selected().size(), 1);
         const int row = selected().constFirst();
         QCOMPARE(name(row), chosen);
-        QCOMPARE(m_demo->torrents()->at(row).id, id);
+        QCOMPARE(m_demo->list()->torrents()->at(row).id, id);
     }
 
     void titlesOrder()
     {
-        const auto *view = m_demo->torrents();
+        const auto *view = m_demo->list()->torrents();
         QTest::mouseClick(m_window, Qt::LeftButton, {}, title(340)); // size
         QCOMPARE(view->orderColumn(), int(TorrentModel::Size));
         const auto size = [&](const int row) { return view->at(row).size; };
@@ -292,7 +295,7 @@ private slots:
             QTest::mouseMove(m_window, edge + QPoint(x, 0));
         QTest::mouseRelease(m_window, Qt::LeftButton, {}, edge + QPoint(80, 0));
         QTRY_COMPARE(columnWidth(0), 380);
-        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Added)); // and did not order
+        QCOMPARE(m_demo->list()->torrents()->orderColumn(), int(TorrentModel::Added)); // and did not order
     }
 
     void columnsCanBeMoved()
@@ -318,7 +321,7 @@ private slots:
         QTRY_COMPARE(place(), 2);
         QTRY_COMPARE(columnWidth(1), 130); // the width went along
         QCOMPARE(columnWidth(2), 86);
-        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Added));
+        QCOMPARE(m_demo->list()->torrents()->orderColumn(), int(TorrentModel::Added));
     }
 
     /** Qt gives no name of a field for passwords, and before 6.12 no description either. */
@@ -347,7 +350,7 @@ private slots:
             if (letter)
                 QTest::keyClick(m_window, letter);
         }
-        const auto *view = m_demo->torrents();
+        const auto *view = m_demo->list()->torrents();
         QVERIFY(view->rowCount() > 0 && view->rowCount() < 500);
         for (int row = 0; row < view->rowCount(); ++row)
             QVERIFY(name(row).contains(u"ubuntu") && name(row).contains(u'1'));
@@ -357,18 +360,18 @@ private slots:
         auto *filters = m_window->findChild<QQuickItem *>(u"filters"_s);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, filters->mapToScene(QPointF(60, 5 * 34 + 16)).toPoint());
         QCOMPARE(view->filter(), int(TorrentModel::Stopped));
-        QCOMPARE(view->rowCount(), m_demo->counts().at(TorrentModel::Stopped));
+        QCOMPARE(view->rowCount(), m_demo->list()->counts().at(TorrentModel::Stopped));
     }
 
     void stopStartRemove()
     {
-        m_demo->torrents()->setFilter(TorrentModel::Stopped);
-        const int stopped = m_demo->torrents()->rowCount();
+        m_demo->list()->torrents()->setFilter(TorrentModel::Stopped);
+        const int stopped = m_demo->list()->torrents()->rowCount();
         click(0);
-        m_demo->startSelected();
-        QCOMPARE(m_demo->torrents()->rowCount(), stopped - 1);
+        m_demo->list()->startSelected();
+        QCOMPARE(m_demo->list()->torrents()->rowCount(), stopped - 1);
 
-        m_demo->torrents()->setFilter(TorrentModel::All);
+        m_demo->list()->torrents()->setFilter(TorrentModel::All);
         click(0);
         click(2, Qt::ShiftModifier);
         QTest::keyClick(m_window, Qt::Key_Delete);
@@ -377,12 +380,12 @@ private slots:
         QVERIFY(!m_window->findChild<QObject *>(u"withFiles"_s)->property("checked").toBool());
         QTest::keyClick(m_window, Qt::Key_Escape);
         QTRY_VERIFY(!sure->property("visible").toBool());
-        QCOMPARE(m_demo->torrents()->rowCount(), 500);
+        QCOMPARE(m_demo->list()->torrents()->rowCount(), 500);
         QTest::keyClick(m_window, Qt::Key_Delete);
         QTRY_VERIFY(sure->property("opened").toBool());
         shot(u"remove"_s);
         QMetaObject::invokeMethod(sure, "accept_");
-        QCOMPARE(m_demo->torrents()->rowCount(), 497);
+        QCOMPARE(m_demo->list()->torrents()->rowCount(), 497);
     }
 
     void linksAreAdded()
@@ -397,12 +400,12 @@ private slots:
         shot(u"add"_s);
         QTest::keyClick(m_window, Qt::Key_Return);
         QTRY_VERIFY(!adding->property("visible").toBool());
-        QTRY_VERIFY(m_demo->torrents()->rowCount() >= 502);
+        QTRY_VERIFY(m_demo->list()->torrents()->rowCount() >= 502);
     }
 
     void everyChangeIsTold()
     {
-        TorrentModel &model = *m_demo->torrents();
+        TorrentModel &model = *m_demo->list()->torrents();
         for (const int order : {int(TorrentModel::Name), int(TorrentModel::Down)})
         {
             model.orderBy(order);
@@ -437,13 +440,13 @@ private slots:
             {
                 reread(from.row(), from.column(), to.row(), to.column());
             });
-            m_demo->selection()->click(3, false, false);
-            m_demo->selection()->click(9, false, true);
-            m_demo->stopSelected();
+            m_demo->list()->selection()->click(3, false, false);
+            m_demo->list()->selection()->click(9, false, true);
+            m_demo->list()->stopSelected();
             QCOMPARE(known, cells());
             m_demo->tick();
             QCOMPARE(known, cells());
-            m_demo->startSelected();
+            m_demo->list()->startSelected();
             QCOMPARE(known, cells());
         }
     }
@@ -451,8 +454,8 @@ private slots:
     void manyChangesAreShownToo()
     {
         Demo many {12'000};
-        QSignalSpy cells {many.torrents(), &QAbstractItemModel::dataChanged};
-        QSignalSpy whole {many.torrents(), &QAbstractItemModel::layoutChanged};
+        QSignalSpy cells {many.list()->torrents(), &QAbstractItemModel::dataChanged};
+        QSignalSpy whole {many.list()->torrents(), &QAbstractItemModel::layoutChanged};
         many.tick();
         QCOMPARE(whole.count(), 1);
         QCOMPARE(cells.count(), 0);
@@ -499,21 +502,21 @@ private slots:
 
     void filesAreChosenByMouseAndKeys()
     {
-        m_demo->torrents()->orderBy(TorrentModel::Name);
+        m_demo->list()->torrents()->orderBy(TorrentModel::Name);
         int row = 0;
-        while (m_demo->torrents()->at(row).id % 3)
+        while (m_demo->list()->torrents()->at(row).id % 3)
             ++row;
-        m_demo->selection()->click(row, false, false);
+        m_demo->list()->selection()->click(row, false, false);
         auto *tab = find<QQuickItem>(u"filesTab"_s);
         QTRY_VERIFY(tab->isVisible());
         QTest::qWait(50);
         QTest::mouseClick(m_window, Qt::LeftButton, {}, tab->mapToScene(QPointF(10, 10)).toPoint());
         auto *list = find<QQuickItem>(u"files"_s);
-        QTRY_COMPARE(m_demo->followed(), u"files"_s);
+        QTRY_COMPARE(m_demo->list()->followed(), u"files"_s);
         QTRY_COMPARE(list->property("count").toInt(), 5);
         QTest::qWait(300);
         shot(u"files"_s);
-        const auto tick = [&](const int line) { return m_demo->files()->index(line).data(FileModel::TickRole).toInt(); };
+        const auto tick = [&](const int line) { return m_demo->list()->files()->index(line).data(FileModel::TickRole).toInt(); };
         const auto at = [&](const int line, const int x) { return list->mapToScene(QPointF(x, Look_row * line + 15)).toPoint(); };
         // The box of the second line, a folder one step in.
         QTest::mouseClick(m_window, Qt::LeftButton, {}, at(1, 12 + 18 + 20 + 9));
@@ -529,39 +532,39 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Left);
         QTRY_COMPARE(list->property("count").toInt(), 5);
 
-        m_demo->selection()->clearSelection();
-        QTRY_VERIFY(m_demo->followed().isEmpty());
+        m_demo->list()->selection()->clearSelection();
+        QTRY_VERIFY(m_demo->list()->followed().isEmpty());
     }
 
     void allColumnsCanBeShown()
     {
         QObject *table = find<QObject>(u"torrents"_s);
         QCOMPARE(table->property("usualWidths").toList().size(), int(TorrentModel::ColumnCount));
-        QCOMPARE(m_demo->torrents()->hiddenColumns().size(), 1 + TorrentModel::ColumnCount - TorrentModel::Queue);
+        QCOMPARE(m_demo->list()->torrents()->hiddenColumns().size(), 1 + TorrentModel::ColumnCount - TorrentModel::Queue);
         for (int column = 1; column < TorrentModel::ColumnCount; ++column)
         {
             QVERIFY(!TorrentModel::title(column).isEmpty());
             QMetaObject::invokeMethod(table, "setHidden", Q_ARG(int, column), Q_ARG(bool, column < TorrentModel::Queue));
         }
-        QVERIFY(m_demo->torrents()->hiddenColumns().size() == TorrentModel::Queue - 1);
+        QVERIFY(m_demo->list()->torrents()->hiddenColumns().size() == TorrentModel::Queue - 1);
         shot(u"columns"_s);
         for (int column = 0; column < TorrentModel::ColumnCount; ++column)
         {
-            m_demo->torrents()->orderBy(column);
+            m_demo->list()->torrents()->orderBy(column);
             m_demo->tick();
         }
         // What an older version kept has fewer columns; the new ones come as they usually are.
         const QVariantMap old {{u"widths"_s, QVariantList(12, 99)}, {u"hidden"_s, QVariantList(12, false)}, {u"order"_s, QVariantList {1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11}}, {u"by"_s, 1}, {u"descending"_s, true}};
         QMetaObject::invokeMethod(table, "setLayout", Q_ARG(QVariant, old));
-        QCOMPARE(m_demo->torrents()->columnOrder().first(), 1);
-        QCOMPARE(m_demo->torrents()->columnOrder().size(), int(TorrentModel::ColumnCount));
+        QCOMPARE(m_demo->list()->torrents()->columnOrder().first(), 1);
+        QCOMPARE(m_demo->list()->torrents()->columnOrder().size(), int(TorrentModel::ColumnCount));
         QTRY_COMPARE(columnWidth(0), 99);
-        QCOMPARE(m_demo->torrents()->hiddenColumns().size(), TorrentModel::ColumnCount - TorrentModel::Queue);
+        QCOMPARE(m_demo->list()->torrents()->hiddenColumns().size(), TorrentModel::ColumnCount - TorrentModel::Queue);
     }
 
     void trackersPeersAndWebSeeds()
     {
-        m_demo->selection()->click(0, false, false);
+        m_demo->list()->selection()->click(0, false, false);
         const auto open = [&](const QString &tab)
         {
             auto *item = find<QQuickItem>(tab);
@@ -570,7 +573,7 @@ private slots:
             QTest::mouseClick(m_window, Qt::LeftButton, {}, item->mapToScene(QPointF(10, 10)).toPoint());
         };
         const auto table = [&] { return find<QQuickItem>(u"lines"_s); };
-        const auto rows = [&] { return m_demo->lines().size(); };
+        const auto rows = [&] { return m_demo->list()->lines().size(); };
         const auto line = [&](const int row) { return table()->mapToScene(QPointF(60, rowHeight * (row + 1) + 15)).toPoint(); };
         const auto enter = [&](const QString &text)
         {
@@ -580,10 +583,10 @@ private slots:
             QMetaObject::invokeMethod(dialog, "accept_");
         };
 
-        QTRY_VERIFY(!m_demo->pieces().isEmpty());
+        QTRY_VERIFY(!m_demo->list()->pieces().isEmpty());
         shot(u"about"_s);
         open(u"trackersTab"_s);
-        QTRY_COMPARE(m_demo->followed(), u"trackers"_s);
+        QTRY_COMPARE(m_demo->list()->followed(), u"trackers"_s);
         QTRY_VERIFY(rows() > 3);
         const auto before = rows();
         QTest::qWait(250);
@@ -634,7 +637,7 @@ private slots:
         for (int second = 0; second < 280; ++second)
             m_demo->speeds()->add({float(second * 9000), float(second % 40 * 30000), float(second * 8000), 0, 0, 0, 0, 0, 0, 0}, QDateTime::currentSecsSinceEpoch() + second + 1);
         QTRY_VERIFY(find<QObject>(u"speedGraph"_s));
-        QVERIFY(m_demo->followed().isEmpty());
+        QVERIFY(m_demo->list()->followed().isEmpty());
         shot(u"speed"_s);
         QCOMPARE(SpeedGraph::roundSpeed(1500), 2048.0);
         QCOMPARE(SpeedGraph::roundSpeed(900 * 1024.0), 1000 * 1024.0);
@@ -653,26 +656,26 @@ private slots:
 
     void filtersByTracker()
     {
-        const int all = m_demo->torrents()->rowCount();
+        const int all = m_demo->list()->torrents()->rowCount();
         QQuickItem *host = nullptr;
         QTRY_VERIFY(host = filter(u"open.example.net"_s));
         shot(u"filters"_s);
         press(host);
-        const int some = m_demo->torrents()->rowCount();
+        const int some = m_demo->list()->torrents()->rowCount();
         QVERIFY(some > 0 && some < all);
         for (int row = 0; row < some; ++row)
-            QVERIFY(m_demo->torrents()->at(row).trackers.contains(u"open.example.net"_s));
+            QVERIFY(m_demo->list()->torrents()->at(row).trackers.contains(u"open.example.net"_s));
         press(filter(u"No tracker"_s));
-        QVERIFY(m_demo->torrents()->rowCount() > 0 && m_demo->torrents()->at(0).trackers.isEmpty());
+        QVERIFY(m_demo->list()->torrents()->rowCount() > 0 && m_demo->list()->torrents()->at(0).trackers.isEmpty());
         press(filter(u"With an error"_s));
-        QVERIFY(m_demo->torrents()->rowCount() > 0 && m_demo->torrents()->at(0).trackerTrouble == Torrent::TrackerError);
+        QVERIFY(m_demo->list()->torrents()->rowCount() > 0 && m_demo->list()->torrents()->at(0).trackerTrouble == Torrent::TrackerError);
         press(filter(u"With an error"_s));
-        QCOMPARE(m_demo->torrents()->rowCount(), all);
+        QCOMPARE(m_demo->list()->torrents()->rowCount(), all);
     }
 
     void newOnesAreShownFirst()
     {
-        const auto rows = m_demo->torrents()->rowCount();
+        const auto rows = m_demo->list()->torrents()->rowCount();
         QTest::keyClick(m_window, Qt::Key_O, Qt::ControlModifier | Qt::ShiftModifier);
         QObject *adding = find(u"adding"_s);
         QTRY_VERIFY(adding->property("opened").toBool());
@@ -681,14 +684,14 @@ private slots:
         QTest::keyClick(m_window, Qt::Key_Return);
         QObject *window = find(u"addWindow"_s);
         QTRY_VERIFY(window->property("opened").toBool());
-        QCOMPARE(m_demo->newFiles()->count(), 4);
+        QCOMPARE(m_demo->adding()->newFiles()->count(), 4);
         QCOMPARE(find(u"newName"_s)->property("text"), u"magnet:one"_s);
         shot(u"add-window"_s);
         find(u"newName"_s)->setProperty("text", u"another name"_s);
         find(u"newCategory"_s)->setProperty("value", u"Films"_s);
         find(u"newStart"_s)->setProperty("value", false);
         QMetaObject::invokeMethod(window, "accept_");
-        QTRY_COMPARE(m_demo->torrents()->rowCount(), rows + 1);
+        QTRY_COMPARE(m_demo->list()->torrents()->rowCount(), rows + 1);
         // The wrong one is told of and passed over.
         QTRY_COMPARE(find(u"newName"_s)->property("text"), u"magnet:two"_s);
         QCOMPARE(find(u"problem"_s)->property("texts").toList().size(), 1);
@@ -696,12 +699,12 @@ private slots:
         auto *all = find<QQuickItem>(u"addAll"_s);
         QTRY_VERIFY(all->isVisible());
         QMetaObject::invokeMethod(all, "clicked");
-        QTRY_COMPARE(m_demo->torrents()->rowCount(), rows + 3);
+        QTRY_COMPARE(m_demo->list()->torrents()->rowCount(), rows + 3);
         QTRY_VERIFY(!window->property("visible").toBool());
         QStringList names;
-        for (int row = 0; row < m_demo->torrents()->rowCount(); ++row)
+        for (int row = 0; row < m_demo->list()->torrents()->rowCount(); ++row)
         {
-            const Torrent &torrent = m_demo->torrents()->at(row);
+            const Torrent &torrent = m_demo->list()->torrents()->at(row);
             if (torrent.name == u"another name")
                 QVERIFY(torrent.category == u"Films" && torrent.state == Torrent::State::Stopped);
             if (torrent.name.startsWith(u"magnet:"))
@@ -713,13 +716,13 @@ private slots:
         // Without asking.
         m_memory->setValue(u"askOptions"_s, false);
         QMetaObject::invokeMethod(m_window, "take", Q_ARG(QVariant, QStringList {u"magnet:four"_s}));
-        QTRY_COMPARE(m_demo->torrents()->rowCount(), rows + 4);
+        QTRY_COMPARE(m_demo->list()->torrents()->rowCount(), rows + 4);
         QVERIFY(!window->property("visible").toBool());
     }
 
     void otherWindowsOpen()
     {
-        m_demo->selection()->click(0, false, false);
+        m_demo->list()->selection()->click(0, false, false);
         QTRY_VERIFY(find<QQuickItem>(u"details"_s)->isVisible());
         for (const auto *name : {"limitsWindow", "categoryDialog", "makeWindow", "watchWindow"})
         {
@@ -793,7 +796,7 @@ private slots:
         // The box above looks through the titles here.
         find(u"search"_s)->setProperty("text", u"debian"_s);
         QTRY_COMPARE(articles->property("lines").toList().size(), 1);
-        QCOMPARE(m_demo->torrents()->search(), QString());
+        QCOMPARE(m_demo->list()->torrents()->search(), QString());
         find(u"search"_s)->setProperty("text", QString());
 
         // A new feed goes into the folder that is chosen.
@@ -848,9 +851,9 @@ private slots:
         find(u"leastSeeds"_s)->setProperty("text", QString());
         QTRY_COMPARE(found->property("lines").toList().size(), 40);
         const QString id = found->property("lines").toList().first().toMap().value(u"id"_s).toString();
-        const int before = m_demo->torrents()->rowCount();
+        const int before = m_demo->list()->torrents()->rowCount();
         m_demo->finder()->fetch(m_demo->finder()->searches().first().toMap().value(u"id"_s).toInt(), {id}, false);
-        QTRY_COMPARE(m_demo->torrents()->rowCount(), before + 1);
+        QTRY_COMPARE(m_demo->list()->torrents()->rowCount(), before + 1);
 
         QMetaObject::invokeMethod(find(u"pluginsButton"_s), "click");
         QObject *plugins = m_window->findChild<QObject *>(u"pluginsWindow"_s);
@@ -933,9 +936,9 @@ private slots:
         QMetaObject::invokeMethod(adding, "close");
         QTRY_VERIFY(!adding->property("visible").toBool());
         // While the command line can.
-        const int before = m_demo->torrents()->rowCount();
+        const int before = m_demo->list()->torrents()->rowCount();
         QMetaObject::invokeMethod(m_window, "takeWith", Q_ARG(QVariant, QStringList {u"magnet:?xt=urn:btih:wanted"_s}), Q_ARG(QVariant, (QVariantMap {{u"ask"_s, false}})));
-        QTRY_COMPARE(m_demo->torrents()->rowCount(), before + 1);
+        QTRY_COMPARE(m_demo->list()->torrents()->rowCount(), before + 1);
         QVERIFY(!adding->property("visible").toBool());
     }
 
@@ -960,7 +963,7 @@ private slots:
         QObject *lock = m_window->findChild<QObject *>(u"lock"_s);
         QTRY_VERIFY(lock->property("opened").toBool());
         shot(u"locked"_s);
-        const int before = m_demo->torrents()->rowCount();
+        const int before = m_demo->list()->torrents()->rowCount();
         // Neither keys nor other starts get past it.
         QTest::keyClick(m_window, Qt::Key_Escape);
         QTest::keyClick(m_window, Qt::Key_A, Qt::ControlModifier);
@@ -969,8 +972,8 @@ private slots:
         QMetaObject::invokeMethod(m_window, "take", Q_ARG(QVariant, QStringList {u"magnet:?xt=urn:btih:later"_s}));
         QTest::qWait(100);
         QVERIFY(lock->property("opened").toBool() && m_demo->isLocked());
-        QCOMPARE(m_demo->torrents()->rowCount(), before);
-        QVERIFY(!m_demo->selection()->hasSelection());
+        QCOMPARE(m_demo->list()->torrents()->rowCount(), before);
+        QVERIFY(!m_demo->list()->selection()->hasSelection());
         QVERIFY(!m_window->findChild<QObject *>(u"addWindow"_s)->property("visible").toBool());
 
         QObject *field = find(u"lockWord"_s);
@@ -1008,11 +1011,11 @@ private slots:
         QTRY_VERIFY(!finishing->property("visible").toBool());
 
         QObject *question = m_window->findChild<QObject *>(u"question"_s);
-        emit m_demo->alreadyHere(u"One"_s);
+        emit m_demo->adding()->alreadyHere(u"One"_s);
         QTRY_VERIFY(question->property("opened").toBool());
         QMetaObject::invokeMethod(question, "close");
         QTRY_VERIFY(!question->property("visible").toBool());
-        emit m_demo->moreInside(1, u"One"_s, 2);
+        emit m_demo->adding()->moreInside(1, u"One"_s, 2);
         QTRY_VERIFY(question->property("opened").toBool());
         QMetaObject::invokeMethod(question, "close");
         QTRY_VERIFY(!question->property("visible").toBool());
@@ -1113,7 +1116,7 @@ private slots:
         const auto back = qScopeGuard([] { Languages::use(u"en"_s); });
         init();
         QCOMPARE(m_window->findChild<QObject *>(u"settings"_s)->property("title").toString(), u"Налаштування"_s);
-        m_demo->selection()->click(2, false, false);
+        m_demo->list()->selection()->click(2, false, false);
         QTest::qWait(300);
         shot(u"uk-main"_s);
         for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"finishing"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s})
@@ -1171,7 +1174,7 @@ private slots:
         const auto back = qScopeGuard([this] { m_look = u"fluent"_s; m_scheme = u"dark"_s; Languages::use(u"en"_s); });
         init();
         m_window->resize(size);
-        m_demo->selection()->click(2, false, false);
+        m_demo->list()->selection()->click(2, false, false);
         QTest::qWait(150);
 
         QStringList wrong;
@@ -1304,7 +1307,7 @@ private slots:
         };
         QAccessible::setActive(true); // as when a screen reader runs; only then buttons tell their text
         const auto off = qScopeGuard([] { QAccessible::setActive(false); });
-        m_demo->selection()->click(0, false, false);
+        m_demo->list()->selection()->click(0, false, false);
         QTest::qWait(200);
         look(u"main"_s);
         for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"rulesWindow"_s})
@@ -1350,13 +1353,13 @@ private slots:
         choose(u"torrentMenu"_s, u"Category"_s);
         choose(u"categoryMenu"_s, u"Films"_s);
         for (const int row : {2, 3, 4})
-            QTRY_COMPARE(m_demo->torrents()->at(row).category, u"Films"_s);
+            QTRY_COMPARE(m_demo->list()->torrents()->at(row).category, u"Films"_s);
 
         // One of three has the tag: the first click gives it to all, the second takes it from all.
-        m_demo->selection()->click(2, false, false);
-        m_demo->setTag(u"new"_s, true);
-        m_demo->selection()->click(4, false, true);
-        QCOMPARE(m_demo->optionsOfSelected()[u"tags"_s].toMap()[u"new"_s].toInt(), 1);
+        m_demo->list()->selection()->click(2, false, false);
+        m_demo->list()->setTag(u"new"_s, true);
+        m_demo->list()->selection()->click(4, false, true);
+        QCOMPARE(m_demo->list()->optionsOfSelected()[u"tags"_s].toMap()[u"new"_s].toInt(), 1);
         for (const bool on : {true, false})
         {
             QTest::qWait(250);
@@ -1366,7 +1369,7 @@ private slots:
                 shot(u"tag-menu"_s);
             choose(u"tagMenu"_s, u"new"_s);
             for (const int row : {2, 3, 4})
-                QTRY_COMPARE(m_demo->torrents()->at(row).tags.contains(u"new"_s), on);
+                QTRY_COMPARE(m_demo->list()->torrents()->at(row).tags.contains(u"new"_s), on);
         }
     }
 
@@ -1386,7 +1389,7 @@ private slots:
 
     void categoriesAndTagsFilterTheList()
     {
-        TorrentModel &list = *m_demo->torrents();
+        TorrentModel &list = *m_demo->list()->torrents();
         QTRY_VERIFY(filter(u"Films"_s));
         shot(u"groups"_s);
         const int films = filter(u"Films"_s)->property("number").toInt();
@@ -1427,11 +1430,11 @@ private slots:
 
     void columnsWorkInAnEmptyList()
     {
-        m_demo->torrents()->setSearch(u"nothing is called so"_s);
+        m_demo->list()->torrents()->setSearch(u"nothing is called so"_s);
         QTRY_COMPARE(m_table->property("rows").toInt(), 0);
         QMetaObject::invokeMethod(m_window->findChild<QObject *>(u"torrents"_s), "setHidden", Q_ARG(int, 1), Q_ARG(bool, true));
         shot(u"empty"_s);
-        m_demo->torrents()->setSearch({});
+        m_demo->list()->torrents()->setSearch({});
         QTRY_VERIFY(columnWidth(0) > 0);
         QVERIFY(columnWidth(1) <= 0);
     }
@@ -1443,7 +1446,7 @@ private slots:
         // What stands in the cells, not only what the model says.
         const auto cellsAreRight = [this]
         {
-            const TorrentModel &model = *m_demo->torrents();
+            const TorrentModel &model = *m_demo->list()->torrents();
             int seen = 0;
             for (int row = 0; row < 10; ++row)
                 for (int place = 0; place < 8; ++place)
@@ -1462,16 +1465,16 @@ private slots:
             return seen >= 60;
         };
         QVERIFY(cellsAreRight());
-        m_demo->add(u"magnet:?one"_s);
+        m_demo->adding()->add(u"magnet:?one"_s);
         QTRY_COMPARE(m_table->property("rows").toInt(), 501);
         QTRY_VERIFY(cellsAreRight());
         shot(u"moved"_s);
         m_table->setProperty("contentY", 100'000.0);
         QTest::qWait(100);
-        m_demo->selection()->all();
-        m_demo->removeSelected(false);
+        m_demo->list()->selection()->all();
+        m_demo->list()->removeSelected(false);
         QTRY_COMPARE(m_table->property("rows").toInt(), 0);
-        m_demo->add(u"magnet:?two"_s);
+        m_demo->adding()->add(u"magnet:?two"_s);
         QTRY_COMPARE(m_table->property("rows").toInt(), 1);
         QTRY_COMPARE(columnWidth(1), 110);
     }
@@ -1483,9 +1486,9 @@ private slots:
         QMetaObject::invokeMethod(torrents, "setHidden", Q_ARG(int, 2), Q_ARG(bool, true));
         QMetaObject::invokeMethod(torrents, "setHidden", Q_ARG(int, 9), Q_ARG(bool, false));
         m_table->setProperty("contentX", 0);
-        m_demo->torrents()->orderBy(TorrentModel::Size);
-        m_demo->torrents()->orderBy(TorrentModel::Size);
-        const bool descending = m_demo->torrents()->descending();
+        m_demo->list()->torrents()->orderBy(TorrentModel::Size);
+        m_demo->list()->torrents()->orderBy(TorrentModel::Size);
+        const bool descending = m_demo->list()->torrents()->descending();
         m_window->resize(1000, 600);
         QTRY_COMPARE(m_window->contentItem()->width(), 1000);
         const auto widths = [this]
@@ -1497,7 +1500,7 @@ private slots:
         };
         QTest::qWait(100);
         const QList<int> before = widths();
-        const QList<int> order = m_demo->torrents()->columnOrder();
+        const QList<int> order = m_demo->list()->torrents()->columnOrder();
 
         // Hidden beside the clock, not closed.
         m_window->setProperty("canHide", true);
@@ -1508,7 +1511,7 @@ private slots:
         openWindow();
         QCOMPARE(m_window->size(), QSize(1000, 600));
         torrents = m_window->findChild<QObject *>(u"torrents"_s);
-        QCOMPARE(m_demo->torrents()->columnOrder(), order);
+        QCOMPARE(m_demo->list()->torrents()->columnOrder(), order);
         QTRY_COMPARE(widths(), before);
         // And later changes still find their columns.
         QMetaObject::invokeMethod(torrents, "setHidden", Q_ARG(int, 2), Q_ARG(bool, false));
@@ -1516,8 +1519,8 @@ private slots:
         QTRY_COMPARE(columnWidth(3), 130);
         QTRY_VERIFY(columnWidth(2) <= 0);
         QCOMPARE(columnWidth(1), 110);
-        QCOMPARE(m_demo->torrents()->orderColumn(), int(TorrentModel::Size));
-        QCOMPARE(m_demo->torrents()->descending(), descending);
+        QCOMPARE(m_demo->list()->torrents()->orderColumn(), int(TorrentModel::Size));
+        QCOMPARE(m_demo->list()->torrents()->descending(), descending);
         shot(u"layout"_s);
     }
 
@@ -1556,6 +1559,12 @@ private slots:
         QTemporaryDir other;
         QVERIFY(!Handover::give(other.path(), sources));
     }
+
+    // The rules that the real engine keeps too: see both.h
+    void bothAdd() { Demo demo {0}; Both::adding(demo, pretended()); }
+    void bothChangeTheSelected() { Demo demo {0}; Both::selected(demo, pretended()); }
+    void bothTellOfTheCurrent() { Demo demo {0}; Both::current(demo, pretended()); }
+    void bothKeepTheSession() { Demo demo {0}; Both::session(demo); }
 
     void problemsAreShown()
     {

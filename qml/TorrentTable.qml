@@ -7,8 +7,8 @@ FocusScope {
     id: root
 
     required property Engine engine
-    readonly property RowSelection selection: engine.selection
-    readonly property TorrentModel torrents: engine.torrents
+    readonly property RowSelection selection: engine.list.selection
+    readonly property TorrentModel torrents: engine.list.torrents
     readonly property var usualWidths: [300, 86, 130, 110, 84, 80, 100, 100, 92, 64, 96, 130
         , 64, 86, 120, 130, 130, 240, 110, 110, 100, 100, 120, 110, 100, 110, 220, 220, 100, 84, 140, 110, 100, 90, 280, 280, 110, 70]
     readonly property var usuallyHidden: usualWidths.map((width, column) => column === 9 || column >= 12)

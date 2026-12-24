@@ -8,7 +8,7 @@ LookDialog {
     required property Engine engine
     property var folders: []
 
-    function refresh() { folders = engine.watched() }
+    function refresh() { folders = engine.adding.watched() }
 
     title: qsTr("Watched folders")
     accept: qsTr("Watch another folder…")
@@ -41,7 +41,7 @@ LookDialog {
                 anchors.right: parent.right
                 spacing: 2
                 ToolAction { glyph: "settings"; text: qsTr("Options"); onClicked: how.ask(line.modelData.path, line.modelData.options) }
-                ToolAction { glyph: "list-remove"; text: qsTr("Watch no longer"); onClicked: { root.engine.unwatch(line.modelData.path); root.refresh() } }
+                ToolAction { glyph: "list-remove"; text: qsTr("Watch no longer"); onClicked: { root.engine.adding.unwatch(line.modelData.path); root.refresh() } }
             }
         }
     }
@@ -60,7 +60,7 @@ LookDialog {
         accept: qsTr("Save")
         width: 520
         ready: options.sound
-        check: () => root.engine.watch(path, Object.assign(options.take(), { recursive: inside.checked }))
+        check: () => root.engine.adding.watch(path, Object.assign(options.take(), { recursive: inside.checked }))
         onAccepted: root.refresh()
         LookCheck { id: inside; text: qsTr("Also in the folders inside") }
         AddOptions { id: options; engine: root.engine; usual: true; width: parent.width }

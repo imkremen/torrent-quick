@@ -26,7 +26,6 @@ class FileModel : public QAbstractListModel
     Q_PROPERTY(int count READ count NOTIFY countChanged)
 
 public:
-    /** The numbers are the ones of the BitTorrent engine. */
     enum Priority { Mixed = -1, Skip = 0, Normal = 1, High = 6, Highest = 7 };
     Q_ENUM(Priority)
     enum Role { NameRole = Qt::UserRole + 1, DepthRole, FolderRole, OpenRole, SizeRole, ProgressRole, PercentRole, TickRole, PriorityRole, PriorityNameRole };

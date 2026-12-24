@@ -25,13 +25,13 @@ LookDialog {
     }
     property string limitsBefore
 
-    title: engine.selection.count > 1 ? qsTr("Options of %1 torrents").arg(engine.selection.count) : qsTr("Options of the torrent")
+    title: engine.list.selection.count > 1 ? qsTr("Options of %1 torrents").arg(engine.list.selection.count) : qsTr("Options of the torrent")
     accept: qsTr("Save")
     width: 520
     ready: limits.sound && [down, up].every(one => one.text.trim() === "" || Number(one.text) >= 0)
-    check: () => engine.setLimits(changed())
+    check: () => engine.list.setLimits(changed())
     onAboutToShow: {
-        const now = before = engine.limitsOfSelected()
+        const now = before = engine.list.limitsOfSelected()
         managed.value = now.managed
         folder.text = now.folder ?? ""
         unfinishedFolder.text = now.unfinishedFolder ?? ""

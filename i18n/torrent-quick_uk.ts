@@ -219,6 +219,13 @@
         </message>
     </context>
     <context>
+        <name>Adding</name>
+        <message>
+            <source>There is no such folder: %1</source>
+            <translation>Такої теки немає: %1</translation>
+        </message>
+    </context>
+    <context>
         <name>CategoryDialog</name>
         <message>
             <source>New category</source>
@@ -283,10 +290,6 @@
     </context>
     <context>
         <name>Demo</name>
-        <message>
-            <source>Could not add %1: %2</source>
-            <translation>Не вдалося додати %1: %2</translation>
-        </message>
         <message>
             <source>Downloads</source>
             <translation>Завантаження</translation>
@@ -364,18 +367,6 @@
             <translation>Трекери для нових торентів</translation>
         </message>
         <message>
-            <source>Works</source>
-            <translation>Працює</translation>
-        </message>
-        <message>
-            <source>%1 min</source>
-            <translation>%1 хв</translation>
-        </message>
-        <message>
-            <source>This is not the address of a tracker: %1</source>
-            <translation>Це не адреса трекера: %1</translation>
-        </message>
-        <message>
             <source>Usual</source>
             <translation>Звичайне</translation>
         </message>
@@ -417,6 +408,37 @@
         </message>
     </context>
     <context>
+        <name>DemoAdding</name>
+        <message>
+            <source>Could not add %1: %2</source>
+            <translation>Не вдалося додати %1: %2</translation>
+        </message>
+        <message>
+            <source>%1 is already in the list</source>
+            <translation>%1 уже є в списку</translation>
+        </message>
+        <message>
+            <source>Nothing is known of this torrent yet</source>
+            <translation>Про цей торент ще нічого не відомо</translation>
+        </message>
+        <message>
+            <source>No file is chosen</source>
+            <translation>Не вибрано жодного файлу</translation>
+        </message>
+        <message>
+            <source>There is no such folder: %1</source>
+            <translation>Такої теки немає: %1</translation>
+        </message>
+        <message>
+            <source>Nothing is written here, as all torrents are made up</source>
+            <translation>Тут нічого не записується, бо всі торенти вигадані</translation>
+        </message>
+        <message>
+            <source>The torrent could not be made</source>
+            <translation>Не вдалося створити торент</translation>
+        </message>
+    </context>
+    <context>
         <name>DemoFeeds</name>
         <message>
             <source>This is not an address: %1</source>
@@ -444,6 +466,41 @@
         <message>
             <source>All plugins are up to date</source>
             <translation>Усі додатки найновіші</translation>
+        </message>
+    </context>
+    <context>
+        <name>DemoList</name>
+        <message>
+            <source>A file cannot be called so: %1</source>
+            <translation>Файл не можна так назвати: %1</translation>
+        </message>
+        <message>
+            <source>Something is called so already: %1</source>
+            <translation>Таку назву вже зайнято: %1</translation>
+        </message>
+        <message>
+            <source>There is no such folder: %1</source>
+            <translation>Такої теки немає: %1</translation>
+        </message>
+        <message>
+            <source>Nothing is written here, as all torrents are made up</source>
+            <translation>Тут нічого не записується, бо всі торенти вигадані</translation>
+        </message>
+        <message>
+            <source>A category cannot be called so: %1</source>
+            <translation>Категорію не можна так назвати: %1</translation>
+        </message>
+        <message>
+            <source>A tag cannot be called so: %1</source>
+            <translation>Мітку не можна так назвати: %1</translation>
+        </message>
+        <message>
+            <source>Works</source>
+            <translation>Працює</translation>
+        </message>
+        <message>
+            <source>%1 min</source>
+            <translation>%1 хв</translation>
         </message>
     </context>
     <context>
@@ -507,10 +564,6 @@
     <context>
         <name>Engine</name>
         <message>
-            <source>This is not there yet: %1</source>
-            <translation>Цього ще немає: %1</translation>
-        </message>
-        <message>
             <source>a number from %1 to %2</source>
             <translation>число від %1 до %2</translation>
         </message>
@@ -533,42 +586,6 @@
         <message>
             <source>nothing is chosen</source>
             <translation>нічого не вибрано</translation>
-        </message>
-        <message>
-            <source>Usual download</source>
-            <translation>Звичайне завантаження</translation>
-        </message>
-        <message>
-            <source>Usual upload</source>
-            <translation>Звичайна віддача</translation>
-        </message>
-        <message>
-            <source>%1 now</source>
-            <translation>зараз %1</translation>
-        </message>
-        <message>
-            <source>Connections</source>
-            <translation>З'єднання</translation>
-        </message>
-        <message>
-            <source>Wasted</source>
-            <translation>Втрачено</translation>
-        </message>
-        <message>
-            <source>Pieces</source>
-            <translation>Частини</translation>
-        </message>
-        <message>
-            <source>Problem</source>
-            <translation>Проблема</translation>
-        </message>
-        <message>
-            <source>Made with</source>
-            <translation>Створено в</translation>
-        </message>
-        <message>
-            <source>Comment</source>
-            <translation>Коментар</translation>
         </message>
     </context>
     <context>
@@ -2030,14 +2047,14 @@
         </message>
     </context>
     <context>
-        <name>QbtEngine</name>
-        <message>
-            <source>There is no such folder: %1</source>
-            <translation>Такої теки немає: %1</translation>
-        </message>
+        <name>QbtAdding</name>
         <message>
             <source>Could not add %1: %2</source>
             <translation>Не вдалося додати %1: %2</translation>
+        </message>
+        <message>
+            <source>%1 is already in the list</source>
+            <translation>%1 уже є в списку</translation>
         </message>
         <message>
             <source>Getting the torrent file…</source>
@@ -2056,16 +2073,8 @@
             <translation>Не вибрано жодного файлу</translation>
         </message>
         <message>
-            <source>A category cannot be called so: %1</source>
-            <translation>Категорію не можна так назвати: %1</translation>
-        </message>
-        <message>
-            <source>A file cannot be called so: %1</source>
-            <translation>Файл не можна так назвати: %1</translation>
-        </message>
-        <message>
-            <source>Something is called so already: %1</source>
-            <translation>Таку назву вже зайнято: %1</translation>
+            <source>There is no such folder: %1</source>
+            <translation>Такої теки немає: %1</translation>
         </message>
         <message>
             <source>This folder cannot be watched: %1</source>
@@ -2075,6 +2084,9 @@
             <source>The torrent could not be made</source>
             <translation>Не вдалося створити торент</translation>
         </message>
+    </context>
+    <context>
+        <name>QbtEngine</name>
         <message>
             <source>Cannot write into the folder %1</source>
             <translation>Не вдається писати в теку %1</translation>
@@ -2084,76 +2096,8 @@
             <translation>З qBittorrent перенесено не все: %1</translation>
         </message>
         <message>
-            <source>%1 is already in the list</source>
-            <translation>%1 уже є в списку</translation>
-        </message>
-        <message>
             <source>The web interface does not work: %1</source>
             <translation>Вебінтерфейс не працює: %1</translation>
-        </message>
-        <message>
-            <source>Could not save %1: %2</source>
-            <translation>Не вдалося зберегти %1: %2</translation>
-        </message>
-        <message>
-            <source>A tag cannot be called so: %1</source>
-            <translation>Мітку не можна так назвати: %1</translation>
-        </message>
-        <message>
-            <source>Off, as the torrent is private</source>
-            <translation>Вимкнено, бо торент приватний</translation>
-        </message>
-        <message>
-            <source>Off</source>
-            <translation>Вимкнено</translation>
-        </message>
-        <message>
-            <source>Off for this torrent</source>
-            <translation>Вимкнено для цього торента</translation>
-        </message>
-        <message>
-            <source>On</source>
-            <translation>Увімкнено</translation>
-        </message>
-        <message>
-            <source>Asking</source>
-            <translation>Звертаюся</translation>
-        </message>
-        <message>
-            <source>Works</source>
-            <translation>Працює</translation>
-        </message>
-        <message>
-            <source>Not asked yet</source>
-            <translation>Ще не звертався</translation>
-        </message>
-        <message>
-            <source>Tells of an error</source>
-            <translation>Повідомляє про помилку</translation>
-        </message>
-        <message>
-            <source>Cannot be reached</source>
-            <translation>Недоступний</translation>
-        </message>
-        <message>
-            <source>Does not work</source>
-            <translation>Не працює</translation>
-        </message>
-        <message>
-            <source>This is not the address of a tracker: %1</source>
-            <translation>Це не адреса трекера: %1</translation>
-        </message>
-        <message>
-            <source>This is not the address of a web seed: %1</source>
-            <translation>Це не адреса вебсіда: %1</translation>
-        </message>
-        <message>
-            <source>This is not an address with a port: %1</source>
-            <translation>Це не адреса з портом: %1</translation>
-        </message>
-        <message>
-            <source>A private torrent takes no other peers: %1</source>
-            <translation>Приватний торент не приймає інших пірів: %1</translation>
         </message>
         <message>
             <source>Kept out: %1</source>
@@ -3867,6 +3811,81 @@
         </message>
     </context>
     <context>
+        <name>QbtList</name>
+        <message>
+            <source>A category cannot be called so: %1</source>
+            <translation>Категорію не можна так назвати: %1</translation>
+        </message>
+        <message>
+            <source>A file cannot be called so: %1</source>
+            <translation>Файл не можна так назвати: %1</translation>
+        </message>
+        <message>
+            <source>Something is called so already: %1</source>
+            <translation>Таку назву вже зайнято: %1</translation>
+        </message>
+        <message>
+            <source>There is no such folder: %1</source>
+            <translation>Такої теки немає: %1</translation>
+        </message>
+        <message>
+            <source>Could not save %1: %2</source>
+            <translation>Не вдалося зберегти %1: %2</translation>
+        </message>
+        <message>
+            <source>A tag cannot be called so: %1</source>
+            <translation>Мітку не можна так назвати: %1</translation>
+        </message>
+        <message>
+            <source>Off, as the torrent is private</source>
+            <translation>Вимкнено, бо торент приватний</translation>
+        </message>
+        <message>
+            <source>Off</source>
+            <translation>Вимкнено</translation>
+        </message>
+        <message>
+            <source>Off for this torrent</source>
+            <translation>Вимкнено для цього торента</translation>
+        </message>
+        <message>
+            <source>On</source>
+            <translation>Увімкнено</translation>
+        </message>
+        <message>
+            <source>Asking</source>
+            <translation>Звертаюся</translation>
+        </message>
+        <message>
+            <source>Works</source>
+            <translation>Працює</translation>
+        </message>
+        <message>
+            <source>Not asked yet</source>
+            <translation>Ще не звертався</translation>
+        </message>
+        <message>
+            <source>Tells of an error</source>
+            <translation>Повідомляє про помилку</translation>
+        </message>
+        <message>
+            <source>Cannot be reached</source>
+            <translation>Недоступний</translation>
+        </message>
+        <message>
+            <source>Does not work</source>
+            <translation>Не працює</translation>
+        </message>
+        <message>
+            <source>This is not an address with a port: %1</source>
+            <translation>Це не адреса з портом: %1</translation>
+        </message>
+        <message>
+            <source>A private torrent takes no other peers: %1</source>
+            <translation>Приватний торент не приймає інших пірів: %1</translation>
+        </message>
+    </context>
+    <context>
         <name>RulesWindow</name>
         <message>
             <source>A whole number is needed</source>
@@ -4503,6 +4522,61 @@
         <message>
             <source>Another folder…</source>
             <translation>Інша тека…</translation>
+        </message>
+    </context>
+    <context>
+        <name>TorrentList</name>
+        <message>
+            <source>This is not there yet: %1</source>
+            <translation>Цього ще немає: %1</translation>
+        </message>
+        <message>
+            <source>Usual download</source>
+            <translation>Звичайне завантаження</translation>
+        </message>
+        <message>
+            <source>Usual upload</source>
+            <translation>Звичайна віддача</translation>
+        </message>
+        <message>
+            <source>%1 now</source>
+            <translation>зараз %1</translation>
+        </message>
+        <message>
+            <source>Connections</source>
+            <translation>З'єднання</translation>
+        </message>
+        <message>
+            <source>Wasted</source>
+            <translation>Втрачено</translation>
+        </message>
+        <message>
+            <source>Pieces</source>
+            <translation>Частини</translation>
+        </message>
+        <message>
+            <source>Problem</source>
+            <translation>Проблема</translation>
+        </message>
+        <message>
+            <source>Made with</source>
+            <translation>Створено в</translation>
+        </message>
+        <message>
+            <source>Comment</source>
+            <translation>Коментар</translation>
+        </message>
+        <message>
+            <source>This is not an address with a port: %1</source>
+            <translation>Це не адреса з портом: %1</translation>
+        </message>
+        <message>
+            <source>This is not the address of a tracker: %1</source>
+            <translation>Це не адреса трекера: %1</translation>
+        </message>
+        <message>
+            <source>This is not the address of a web seed: %1</source>
+            <translation>Це не адреса вебсіда: %1</translation>
         </message>
     </context>
     <context>

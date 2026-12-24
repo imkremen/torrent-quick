@@ -9,6 +9,7 @@
 #include <QTextDocument>
 #include <QUrl>
 
+#include "adding.h"
 #include "base/net/downloadmanager.h"
 #include "base/path.h"
 #include "base/preferences.h"
@@ -312,7 +313,7 @@ QString QbtFeeds::setRule(const QVariantMap &wanted)
     if (const QString wrong = Feeds::problemOf(wanted); !wrong.isEmpty())
         return wrong;
     const QVariantMap options = wanted.value(u"options"_s).toMap();
-    if (const QString wrong = wrongFolder(options); !wrong.isEmpty())
+    if (const QString wrong = Adding::wrongFolder(options); !wrong.isEmpty())
         return wrong;
     auto *rules = RSS::AutoDownloader::instance();
     // What is not given stays; so does what the window does not know, as the episodes seen.

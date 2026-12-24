@@ -42,8 +42,6 @@ Missing:
 
 Better before the program grows further:
 
-- `Engine` is one wide interface; split it into list, adding and session when it is next touched, and map the numbers of the engine (share limits, layout, stop condition) onto names of our own, so that a newer engine cannot change what is stored.
-- `Demo` answers with success where it has nothing: one set of tests that runs against both would keep them alike.
 - The settings carry the number of qBittorrent's format (`Meta/MigrationVersion`) and `window.ini` one of its own, but nothing reads them yet. With the first engine whose number is higher than 12 the steps of its `app/upgrade.cpp` are needed.
 - With some thousand new torrents the first end takes half a minute, as the engine writes one file for each.
 

@@ -12,7 +12,7 @@ LookDialog {
     refuse: ""
     width: 460
     onAboutToShow: lines = engine.statistics()
-    Connections { target: root.engine; enabled: root.visible; function onUpdated() { root.lines = root.engine.statistics() } }
+    Connections { target: root.engine.list; enabled: root.visible; function onUpdated() { root.lines = root.engine.statistics() } }
 
     Repeater {
         model: root.lines

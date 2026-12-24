@@ -1,21 +1,21 @@
 import QtQuick
 
-/** Until when to seed, and what to do then. The numbers are the ones of the engine: -2 as usual, -1 without an end. */
+/** Until when to seed, and what to do then. Of the numbers -2 means as usual and -1 without an end. */
 Column {
     id: root
 
     /** There is something above that says what is usual. */
     property bool usual: true
-    property var value: ({ ratio: -2, time: -2, idle: -2, mode: -1, action: -1 })
+    property var value: ({ ratio: -2, time: -2, idle: -2, mode: "usual", action: "usual" })
     readonly property bool sound: ratio.sound && time.sound && idle.sound
 
     /** Set it by this, so that the fields follow. */
     function put(limits: var) {
-        value = Object.assign({ ratio: usual ? -2 : -1, time: usual ? -2 : -1, idle: usual ? -2 : -1, mode: usual ? -1 : 0, action: usual ? -1 : 0 }, limits)
+        value = Object.assign({ ratio: usual ? -2 : -1, time: usual ? -2 : -1, idle: usual ? -2 : -1, mode: usual ? "usual" : "any", action: usual ? "usual" : "stop" }, limits)
         for (const one of [ratio, time, idle])
             one.show(value[one.key])
     }
-    function set(key: string, next: real) {
+    function set(key: string, next: var) {
         value = Object.assign({}, value, { [key]: next })
     }
 
@@ -66,13 +66,13 @@ Column {
     Limit { id: idle; key: "idle"; name: qsTr("Seed without anybody"); hint: qsTr("minutes") }
     ChoiceLine {
         name: qsTr("It is enough when")
-        choices: (root.usual ? [{ value: -1, text: qsTr("As usual") }] : []).concat([{ value: 0, text: qsTr("one of these is reached") }, { value: 1, text: qsTr("all of these are reached") }])
+        choices: (root.usual ? [{ value: "usual", text: qsTr("As usual") }] : []).concat([{ value: "any", text: qsTr("one of these is reached") }, { value: "all", text: qsTr("all of these are reached") }])
         choice.value: root.value.mode
         onChosen: value => root.set("mode", value)
     }
     ChoiceLine {
         name: qsTr("Then")
-        choices: (root.usual ? [{ value: -1, text: qsTr("As usual") }] : []).concat([{ value: 0, text: qsTr("stop") }, { value: 1, text: qsTr("remove from the list") }, { value: 3, text: qsTr("remove with the files") }, { value: 2, text: qsTr("begin super seeding") }])
+        choices: (root.usual ? [{ value: "usual", text: qsTr("As usual") }] : []).concat([{ value: "stop", text: qsTr("stop") }, { value: "remove", text: qsTr("remove from the list") }, { value: "removeWithFiles", text: qsTr("remove with the files") }, { value: "superSeeding", text: qsTr("begin super seeding") }])
         choice.value: root.value.action
         onChosen: value => root.set("action", value)
     }

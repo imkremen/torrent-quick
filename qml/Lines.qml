@@ -35,7 +35,7 @@ Item {
         anchors { fill: parent; rightMargin: 40 }
         columns: root.all[root.kind]
         by: 0
-        lines: root.engine.lines
+        lines: root.engine.list.lines
         empty: ({ trackers: qsTr("No trackers"), peers: qsTr("Nobody is connected"), webSeeds: qsTr("No web seeds") })[root.kind]
         onMenuWanted: actions.popup()
         Keys.onDeletePressed: if (root.ids.length > 0) sure.open()
@@ -55,7 +55,7 @@ Item {
             text: qsTr("Edit all trackers…")
             onTriggered: editing.open()
         }
-        LookMenuItem { visible: root.kind === "trackers"; enabled: root.ids.length > 0; text: qsTr("Announce now"); onTriggered: root.engine.askTrackers(root.ids) }
+        LookMenuItem { visible: root.kind === "trackers"; enabled: root.ids.length > 0; text: qsTr("Announce now"); onTriggered: root.engine.list.askTrackers(root.ids) }
         LookMenuItem { enabled: root.ids.length > 0; text: qsTr("Copy the address"); onTriggered: root.engine.copyText(root.ids.join("\n")) }
         LookSeparator {}
         LookMenuItem { enabled: root.ids.length > 0; text: root.kind === "peers" ? qsTr("Ban for good…") : qsTr("Remove…"); onTriggered: sure.open() }
@@ -64,10 +64,10 @@ Item {
     LookDialog {
         id: adding
         objectName: "addLines"
-        title: ({ trackers: qsTr("Add trackers to %1 torrent(s)"), peers: qsTr("Add peers to %1 torrent(s)"), webSeeds: qsTr("Add web seeds to %1 torrent(s)") })[root.kind].arg(root.engine.selection.count)
+        title: ({ trackers: qsTr("Add trackers to %1 torrent(s)"), peers: qsTr("Add peers to %1 torrent(s)"), webSeeds: qsTr("Add web seeds to %1 torrent(s)") })[root.kind].arg(root.engine.list.selection.count)
         accept: qsTr("Add")
         ready: fresh.text.trim().length > 0
-        check: () => root.engine.addLines(root.kind, fresh.text)
+        check: () => root.engine.list.addLines(root.kind, fresh.text)
         onOpened: fresh.start()
         onAccepted: fresh.text = ""
         LookArea {
@@ -83,8 +83,8 @@ Item {
         title: qsTr("Trackers")
         width: 560
         accept: qsTr("Save")
-        check: () => root.engine.setTrackersText(whole.text)
-        onAboutToShow: whole.text = root.engine.trackersText()
+        check: () => root.engine.list.setTrackersText(whole.text)
+        onAboutToShow: whole.text = root.engine.list.trackersText()
         onOpened: whole.area.forceActiveFocus()
         LookArea { id: whole; width: parent.width; height: 220; placeholderText: qsTr("One on a line. An empty line begins the next tier.") }
     }
@@ -97,7 +97,7 @@ Item {
         // The list goes on changing under the question.
         onAboutToShow: ids = root.ids
         onAccepted: {
-            root.engine.removeLines(root.kind, ids)
+            root.engine.list.removeLines(root.kind, ids)
             table.chosen = []
         }
     }

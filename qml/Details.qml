@@ -12,7 +12,7 @@ Item {
     property var heights: ({ about: 170, files: 300 })
 
     function refresh() {
-        torrent = engine.details(engine.selection.currentRow)
+        torrent = engine.list.details(engine.list.selection.currentRow)
     }
 
     component Tab: AbstractButton {
@@ -39,15 +39,15 @@ Item {
     }
 
     // Only what somebody sees is looked up.
-    Binding { target: details.engine; property: "followed"; value: !details.visible ? "" : ({ about: "pieces", speed: "" })[details.page] ?? details.page }
+    Binding { target: details.engine.list; property: "followed"; value: !details.visible ? "" : ({ about: "pieces", speed: "" })[details.page] ?? details.page }
 
     Component.onCompleted: refresh()
     Connections {
-        target: details.engine
+        target: details.engine.list
         function onUpdated() { details.refresh() }
     }
     Connections {
-        target: details.engine.selection
+        target: details.engine.list.selection
         function onChanged() { details.refresh() }
     }
 
@@ -57,7 +57,7 @@ Item {
     Text {
         id: title
         anchors { left: parent.left; right: tabs.left; top: parent.top; margins: 16; topMargin: 12 }
-        text: details.engine.selection.count > 1 ? qsTr("%1 torrents selected; the last one:  %2").arg(details.engine.selection.count).arg(details.torrent.name ?? "") : details.torrent.name ?? ""
+        text: details.engine.list.selection.count > 1 ? qsTr("%1 torrents selected; the last one:  %2").arg(details.engine.list.selection.count).arg(details.torrent.name ?? "") : details.torrent.name ?? ""
         textFormat: Text.PlainText
         color: Look.text
         font { pixelSize: Look.textSize + 2; weight: Font.DemiBold }

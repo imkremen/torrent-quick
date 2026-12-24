@@ -1,10 +1,7 @@
 #pragma once
 
-#include <functional>
-
-#include <QRandomGenerator>
-#include <QTimer>
-
+#include "demoadding.h"
+#include "demolist.h"
 #include "demoparts.h"
 #include "engine.h"
 
@@ -16,86 +13,45 @@ class Demo final : public Engine
 public:
     explicit Demo(int count, QObject *parent = nullptr);
 
+    QVariantMap takeoverWanted() const { return m_takeover; }
+
     Feeds *feeds() const override { return m_feeds; }
     Finder *finder() const override { return m_finder; }
+    bool isPaused() const override { return m_paused; }
+    void setPaused(bool paused) override;
+    bool isSlow() const override { return m_slow; }
+    void setSlow(bool slow) override;
     QVariantList journal(const QString &kind) const override;
     QVariantList statistics() const override;
-    QVariantMap otherProgram(const QString &) const override { return {{QStringLiteral("folder"), QStringLiteral("/home/somebody/qBittorrent")}, {QStringLiteral("torrents"), 12}, {QStringLiteral("categories"), 3}, {QStringLiteral("feeds"), 0}, {QStringLiteral("rules"), 1}, {QStringLiteral("settings"), true}}; }
-    QString takeOver(const QVariantMap &wanted) override { m_takeover = wanted; return {}; }
-    QVariantMap takeoverWanted() const { return m_takeover; }
+    QString madeOf() const override { return QStringLiteral("Qt %1").arg(QString::fromLatin1(qVersion())); }
+    QVariantMap connection() const override { return {{QStringLiteral("state"), 2}, {QStringLiteral("nodes"), -1}}; }
+    QString freeSpace() const override { return {}; }
+    QString ownAddress() const override { return {}; }
     bool isLocked() const override { return m_locked; }
     bool hasPassword() const override { return !m_password.isEmpty(); }
-    void setPassword(const QString &password) override { m_password = password; }
+    void setPassword(const QString &password) override;
     void lock() override;
     bool unlock(const QString &password) override;
-    void add(const QString &source, const QVariantMap &options = {}) override;
-    void look(const QString &source) override;
-    QString addLooked(const QVariantMap &options) override;
-    void dropLooked() override {}
-    QVariantMap usualOptions() const override;
-    void startSelected() override;
-    void stopSelected() override;
-    void removeSelected(bool withFiles) override;
-    void act(Engine::Action action) override;
-    QVariantMap optionsOfSelected() const override;
-    void setOption(const QString &name, bool on) override;
-    void rename(const QString &name) override;
-    void moveTo(const QString &folder) override;
-    void setCategory(const QString &name) override;
-    void setTag(const QString &name, bool on) override;
-    void exportTo(const QString &folder) override;
-    QString putCategory(const QString &name, const QVariantMap &options) override;
-    QVariantMap categoryOptions(const QString &name) const override;
-    void removeCategory(const QString &name) override;
-    QString addTag(const QString &name) override;
-    void removeTag(const QString &name) override;
-    QString addLines(const QString &kind, const QString &text) override;
-    void removeLines(const QString &kind, const QStringList &ids) override;
-    void askTrackers(const QStringList &ids) override;
-    QString trackersText() const override;
-    QString setTrackersText(const QString &text) override;
-    bool isPaused() const override;
-    void setPaused(bool paused) override;
-    bool isSlow() const override;
-    void setSlow(bool slow) override;
+    QVariantMap otherProgram(const QString &folder) const override;
+    QString takeOver(const QVariantMap &wanted) override;
+    void finishWith(const QString &) override {}
+    void end() override { m_timer.stop(); }
 
 public slots:
     /** One second of life. */
     void tick();
 
 protected:
-    void askFor(int id, const QString &kind) override;
-    QVariantMap moreDetails(int id) const override;
-    QStringList categoryNames() const override;
-    QStringList tagNames() const override;
-    QString textOf(int id, const QString &what) const override;
-    QString contentOf(int id) const override;
-    QList<TorrentFile> filesOf(int id) const override;
-    QList<TorrentFileState> fileStatesOf(int id) const override;
-    void setNewPriority(const QList<int> &files, int priority) override;
-    void setFilePriority(int id, const QList<int> &files, int priority) override;
     QList<Setting> settingList() const override;
     QString apply(const QList<Setting> &changed, const QVariantMap &values) override;
 
 private:
-    Torrent invent();
-    void put(const QString &source, bool start);
-    void changeSelected(const std::function<void (Torrent &)> &change);
+    Demo(DemoList *torrents, QObject *parent);
 
-    QRandomGenerator m_random {42}; // the same torrents every time
-    QList<Torrent> m_all;
-    int m_nextId = 1;
-    QHash<int, QHash<int, int>> m_priorities; // by torrent, then by file; only what is not normal
+    // The parts that Engine keeps, as what they really are.
+    DemoList *const m_torrents;
+    DemoAdding *const m_fresh;
     QVariantMap m_settings;
-    QMap<QString, QString> m_categories {{QStringLiteral("Linux"), {}}, {QStringLiteral("Films"), {}}, {QStringLiteral("Books"), {}}, {QStringLiteral("Programs"), {}}}; // with their folders
-    QStringList m_tags {QStringLiteral("keep"), QStringLiteral("new")};
-    QHash<QString, QSet<int>> m_options;
-    QHash<int, QStringList> m_trackerUrls; // where they were changed; an empty line between tiers
-    QStringList trackerUrls(int id) const;
-    QHash<int, QStringList> m_webSeeds;
-    QSet<QString> m_banned;
-    QString m_looked;
-    QList<int> m_newPriorities;
     bool m_paused = false;
     bool m_slow = false;
     QTimer m_timer;

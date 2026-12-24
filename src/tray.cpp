@@ -111,17 +111,17 @@ Tray::Tray(QQuickWindow *window, Engine *engine, Memory *memory, QObject *parent
             bringWindow();
     });
     connect(&m_icon, &QSystemTrayIcon::messageClicked, this, &Tray::bringWindow);
-    connect(m_engine, &Engine::updated, this, [this]
+    connect(m_engine->list(), &TorrentList::updated, this, [this]
     {
         if (m_icon.isVisible())
-            m_icon.setToolTip(tr("Download %1, upload %2").arg(m_engine->down(), m_engine->up()));
+            m_icon.setToolTip(tr("Download %1, upload %2").arg(m_engine->list()->down(), m_engine->list()->up()));
     });
-    connect(m_engine, &Engine::finished, this, [this](const QString &name)
+    connect(m_engine->list(), &TorrentList::finished, this, [this](const QString &name)
     {
         if (m_icon.isVisible() && m_memory->value(u"notify"_s, true).toBool())
             m_icon.showMessage(tr("Download finished"), name, QGuiApplication::windowIcon());
     });
-    connect(m_engine, &Engine::added, this, [this](const QString &name)
+    connect(m_engine->list(), &TorrentList::added, this, [this](const QString &name)
     {
         if (m_icon.isVisible() && m_memory->value(u"notifyAdded"_s, false).toBool())
             m_icon.showMessage(tr("New torrent"), name, QGuiApplication::windowIcon());

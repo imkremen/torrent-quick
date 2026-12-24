@@ -46,7 +46,7 @@ Column {
     function followCategory() {
         if (usual || !managed.value)
             return
-        const folders = engine.foldersOf(category.value, true)
+        const folders = engine.adding.foldersOf(category.value, true)
         folder.text = folders.folder ?? ""
         unfinished.value = folders.unfinished
         unfinishedFolder.text = folders.unfinishedFolder ?? ""
@@ -75,7 +75,7 @@ Column {
         id: category
         objectName: "newCategory"
         name: qsTr("Category")
-        choices: root.engine.categories.map(one => ({ value: one.name, text: one.name || qsTr("None") }))
+        choices: root.engine.list.categories.map(one => ({ value: one.name, text: one.name || qsTr("None") }))
         onChosen: root.followCategory()
     }
     Item {
@@ -90,10 +90,10 @@ Column {
         }
         LookMenu {
             id: tagMenu
-            LookMenuItem { enabled: false; text: qsTr("There are no tags yet"); visible: root.engine.tags.length < 2 }
+            LookMenuItem { enabled: false; text: qsTr("There are no tags yet"); visible: root.engine.list.tags.length < 2 }
             Repeater {
                 // As a text, which changes only with the names: new entries every second would swallow clicks.
-                readonly property string names: JSON.stringify(root.engine.tags.slice(1).map(one => one.name))
+                readonly property string names: JSON.stringify(root.engine.list.tags.slice(1).map(one => one.name))
                 model: JSON.parse(names)
                 LookMenuItem {
                     required property string modelData
@@ -106,9 +106,9 @@ Column {
         }
     }
     ChoiceLine { id: start; objectName: "newStart"; name: qsTr("Start"); choices: root.maybe.concat([{ value: true, text: qsTr("at once") }, { value: false, text: qsTr("later, by hand") }]) }
-    ChoiceLine { id: stopAt; name: qsTr("Stop again"); choices: root.maybe.concat([{ value: 0, text: qsTr("never") }, { value: 1, text: qsTr("when the files are known") }, { value: 2, text: qsTr("when the files are checked") }]) }
+    ChoiceLine { id: stopAt; name: qsTr("Stop again"); choices: root.maybe.concat([{ value: "never", text: qsTr("never") }, { value: "known", text: qsTr("when the files are known") }, { value: "checked", text: qsTr("when the files are checked") }]) }
     ChoiceLine { id: top; name: qsTr("In the queue"); choices: root.maybe.concat([{ value: false, text: qsTr("last") }, { value: true, text: qsTr("first") }]) }
-    ChoiceLine { id: layoutLine; name: qsTr("Folder of the torrent"); choices: root.maybe.concat([{ value: 0, text: qsTr("as the torrent has it") }, { value: 1, text: qsTr("always make one") }, { value: 2, text: qsTr("never make one") }]) }
+    ChoiceLine { id: layoutLine; name: qsTr("Folder of the torrent"); choices: root.maybe.concat([{ value: "asIs", text: qsTr("as the torrent has it") }, { value: "always", text: qsTr("always make one") }, { value: "never", text: qsTr("never make one") }]) }
     LookCheck { id: sequential; text: qsTr("Download in the order of the file") }
     LookCheck { id: firstLast; text: qsTr("Download beginning and end of files first") }
     LookCheck { id: trust; text: qsTr("The files are complete already, do not check them") }

@@ -6,7 +6,7 @@ FocusScope {
     id: root
 
     required property Engine engine
-    property FileModel files: engine.files
+    property FileModel files: engine.list.files
     /** They belong to a torrent not yet added: nothing is downloaded, opened or renamed. */
     property bool fresh: false
     property string empty: qsTr("The files are not known yet")
@@ -64,7 +64,7 @@ FocusScope {
                     list.forceActiveFocus()
                     list.currentIndex = line.index
                 }
-                onDoubleTapped: line.folder ? root.files.fold(line.index, !line.open) : root.fresh || root.engine.openFile(line.index)
+                onDoubleTapped: line.folder ? root.files.fold(line.index, !line.open) : root.fresh || root.engine.list.openFile(line.index)
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
@@ -189,8 +189,8 @@ FocusScope {
             popup()
         }
 
-        LookMenuItem { visible: !root.fresh; text: qsTr("Open"); onTriggered: root.engine.openFile(menu.row) }
-        LookMenuItem { visible: !root.fresh; text: qsTr("Show in the folder"); onTriggered: root.engine.openFile(menu.row, true) }
+        LookMenuItem { visible: !root.fresh; text: qsTr("Open"); onTriggered: root.engine.list.openFile(menu.row) }
+        LookMenuItem { visible: !root.fresh; text: qsTr("Show in the folder"); onTriggered: root.engine.list.openFile(menu.row, true) }
         LookMenuItem { visible: !root.fresh; text: qsTr("Rename…"); onTriggered: renaming.open() }
         LookSeparator { visible: !root.fresh; height: visible ? implicitHeight : 0 }
         LookMenuItem { text: qsTr("Highest"); onTriggered: root.files.setPriority(menu.row, FileModel.Highest) }
@@ -205,7 +205,7 @@ FocusScope {
         title: qsTr("Rename")
         accept: qsTr("Save")
         ready: fileName.text.trim().length > 0
-        check: () => root.engine.renameFile(menu.row, fileName.text)
+        check: () => root.engine.list.renameFile(menu.row, fileName.text)
         onAboutToShow: fileName.text = root.files.pathOf(menu.row).split("/").pop()
         onOpened: {
             fileName.forceActiveFocus()

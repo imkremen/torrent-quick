@@ -27,12 +27,12 @@ LookDialog {
     check: () => {
         const text = name.text.trim()
         if (job === "rename") {
-            engine.rename(text)
+            engine.list.rename(text)
             return ""
         }
-        const wrong = engine.addTag(text)
+        const wrong = engine.list.addTag(text)
         if (!wrong && give)
-            engine.setTag(text, true)
+            engine.list.setTag(text, true)
         return wrong
     }
 

@@ -29,6 +29,7 @@
 #include "base/utils/net.h"
 #include "base/utils/password.h"
 #include "host.h"
+#include "options.h"
 
 using namespace Qt::Literals;
 using Kind = Setting::Kind;
@@ -108,6 +109,21 @@ namespace
         {
             using Value = std::remove_cvref_t<decltype((of->*get)())>;
             Setting &setting = add(Kind::Choice, key, name, [=] { return QVariant(static_cast<int>((of->*get)())); }, [=](const QVariant &value) { (of->*set)(static_cast<Value>(value.toInt())); });
+            for (const auto &[value, text] : choices)
+                setting.choices.append(QVariantMap {{u"value"_s, value}, {u"text"_s, text}});
+            return setting;
+        }
+
+        // For what the engine numbers and we have words for.
+        template <typename T, typename Get, typename Set>
+        Setting &word(T *of, const QString &key, const QString &name, const QList<std::pair<QString, QString>> &choices, Get get, Set set)
+        {
+            Setting &setting = add(Kind::Choice, key, name, [=] { return QVariant(Words::of((of->*get)())); }, [=](const QVariant &given)
+            {
+                auto value = (of->*get)();
+                Words::read(given.toString(), value);
+                (of->*set)(value);
+            });
             for (const auto &[value, text] : choices)
                 setting.choices.append(QVariantMap {{u"value"_s, value}, {u"text"_s, text}});
             return setting;
@@ -193,8 +209,16 @@ QList<Setting> QbtEngine::settingList() const
     const auto shares = [session](const auto field)
     {
         using Field = std::remove_cvref_t<decltype(std::declval<BitTorrent::ShareLimits>().*field)>;
-        return std::pair {std::function([=] { const auto value = session->shareLimits().*field; if constexpr (std::is_enum_v<Field>) return QVariant(int(value)); else return QVariant(value); })
-            , std::function([=](const QVariant &value) { BitTorrent::ShareLimits limits = session->shareLimits(); limits.*field = static_cast<Field>(value.toDouble()); session->setShareLimits(limits); })};
+        return std::pair {std::function([=] { const auto value = session->shareLimits().*field; if constexpr (std::is_enum_v<Field>) return QVariant(Words::of(value)); else return QVariant(value); })
+            , std::function([=](const QVariant &value)
+            {
+                BitTorrent::ShareLimits limits = session->shareLimits();
+                if constexpr (std::is_enum_v<Field>)
+                    Words::read(value.toString(), limits.*field);
+                else
+                    limits.*field = static_cast<Field>(value.toDouble());
+                session->setShareLimits(limits);
+            })};
     };
     const auto proxy = [proxies](const auto field)
     {
@@ -239,9 +263,9 @@ QList<Setting> QbtEngine::settingList() const
     follow(u"onNewCategoryFolder"_s, tr("When the folder of a category changes"), &Session::isDisableAutoTMMWhenCategorySavePathChanged, &Session::setDisableAutoTMMWhenCategorySavePathChanged);
     list.group(tr("New torrents"));
     list.add(Kind::Switch, u"start"_s, tr("Start them at once"), [=] { return !session->isAddTorrentStopped(); }, [=](const QVariant &value) { session->setAddTorrentStopped(!value.toBool()); });
-    list.choice(session, u"stopAt"_s, tr("Stop them again"), {{0, tr("never")}, {1, tr("when the files are known")}, {2, tr("when the files are checked")}}, &Session::torrentStopCondition, &Session::setTorrentStopCondition).needs = u"start"_s;
+    list.word(session, u"stopAt"_s, tr("Stop them again"), {{u"never"_s, tr("never")}, {u"known"_s, tr("when the files are known")}, {u"checked"_s, tr("when the files are checked")}}, &Session::torrentStopCondition, &Session::setTorrentStopCondition).needs = u"start"_s;
     list.flag(session, u"top"_s, tr("Put them first in the queue"), &Session::isAddTorrentToQueueTop, &Session::setAddTorrentToQueueTop);
-    list.choice(session, u"layout"_s, tr("Folder of a torrent"), {{0, tr("as the torrent has it")}, {1, tr("always make one")}, {2, tr("never make one")}}, &Session::torrentContentLayout, &Session::setTorrentContentLayout);
+    list.word(session, u"layout"_s, tr("Folder of a torrent"), {{u"asIs"_s, tr("as the torrent has it")}, {u"always"_s, tr("always make one")}, {u"never"_s, tr("never make one")}}, &Session::torrentContentLayout, &Session::setTorrentContentLayout);
     list.flag(session, u"mergeTrackers"_s, tr("Add the trackers of a torrent that is here already"), &Session::isMergeTrackersEnabled, &Session::setMergeTrackersEnabled);
     list.flag(preferences, u"recursive"_s, tr("Offer to add torrent files that a finished torrent holds"), &Preferences::isRecursiveDownloadEnabled, &Preferences::setRecursiveDownloadEnabled);
     list.add(Kind::Choice, u"deleteFile"_s, tr("Torrent files that were opened"), [] { return int(TorrentFileGuard::autoDeleteMode()); }
@@ -310,9 +334,9 @@ QList<Setting> QbtEngine::settingList() const
     share(Kind::Real, u"ratio"_s, tr("Seed up to a ratio of"), tr("empty means without an end"), 9998, &BitTorrent::ShareLimits::ratioLimit);
     share(Kind::Number, u"seedTime"_s, tr("Seed for"), tr("minutes; empty means without an end"), most, &BitTorrent::ShareLimits::seedingTimeLimit);
     share(Kind::Number, u"idleTime"_s, tr("Seed without anybody"), tr("minutes; empty means without an end"), most, &BitTorrent::ShareLimits::inactiveSeedingTimeLimit);
-    share(Kind::Choice, u"seedMode"_s, tr("It is enough when"), {}, 0, &BitTorrent::ShareLimits::mode)->choices = choicesOf({{0, tr("one of these is reached")}, {1, tr("all of these are reached")}});
+    share(Kind::Choice, u"seedMode"_s, tr("It is enough when"), {}, 0, &BitTorrent::ShareLimits::mode)->choices = choicesOf({{u"any"_s, tr("one of these is reached")}, {u"all"_s, tr("all of these are reached")}});
     share(Kind::Choice, u"seedAction"_s, tr("Then"), {}, 0, &BitTorrent::ShareLimits::action)->choices
-        = choicesOf({{0, tr("stop")}, {1, tr("remove from the list")}, {3, tr("remove with the files")}, {2, tr("begin super seeding")}});
+        = choicesOf({{u"stop"_s, tr("stop")}, {u"remove"_s, tr("remove from the list")}, {u"removeWithFiles"_s, tr("remove with the files")}, {u"superSeeding"_s, tr("begin super seeding")}});
 
     list.page(tr("Network"));
     list.group(tr("Connections"));
