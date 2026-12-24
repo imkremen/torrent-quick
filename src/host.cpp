@@ -10,6 +10,7 @@
 #include <QDateTime>
 #include <QHostAddress>
 #include <QProcess>
+#include <QRegularExpression>
 
 #include <algorithm>
 #include <optional>
@@ -290,14 +291,26 @@ void Host::run(const QString &command, const BitTorrent::Torrent *torrent) const
     };
 
     QStringList parts = Utils::String::splitCommand(command);
+    QStringList given; // the same, not filled
     for (QString &part : parts)
     {
         if (part.size() > 1 && part.startsWith(u'"') && part.endsWith(u'"'))
             part = part.sliced(1, part.size() - 2);
+        given.append(part);
         part = filled(part);
     }
     if (parts.isEmpty())
         return;
+#ifdef Q_OS_WIN
+    // Except for batch files: Windows gives them to cmd.exe, which would take parts of a name for commands.
+    static const QRegularExpression batch {uR"((\.(bat|cmd)|(^|[\\/])cmd(\.exe)?)$)"_s, QRegularExpression::CaseInsensitiveOption};
+    static const QRegularExpression commands {uR"(["&|<>^%!\r\n])"_s};
+    if (parts.first().contains(batch) && std::ranges::any_of(given, [&](const QString &part) { return part != filled(part) && filled(part).contains(commands); }))
+    {
+        LogMsg(tr("Not started for \"%1\": its name or folder has characters that a batch file would take for commands").arg(torrent->name()), Log::WARNING);
+        return;
+    }
+#endif
     QProcess process;
     process.setProgram(parts.takeFirst());
     process.setArguments(parts);

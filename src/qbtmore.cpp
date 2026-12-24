@@ -87,12 +87,14 @@ QVariantMap QbtEngine::connection() const
 void QbtEngine::finishWith(const QString &action)
 {
     // Once is what was asked for; the next time somebody has to choose it again, as in qBittorrent.
-    if (action != u"exit")
+    if (action == u"shutdown" || action == u"reboot")
     {
-        const auto wanted = action == u"suspend" ? ShutdownDialogAction::Suspend : action == u"hibernate" ? ShutdownDialogAction::Hibernate : action == u"reboot" ? ShutdownDialogAction::Reboot : ShutdownDialogAction::Shutdown;
-        if (wanted == ShutdownDialogAction::Shutdown || wanted == ShutdownDialogAction::Reboot)
-            change({{u"whenDone"_s, 0}});
-        Utils::OS::shutdownComputer(wanted);
+        change({{u"whenDone"_s, 0}});
+        m_switchOff = action;
+    }
+    else if (action != u"exit")
+    {
+        Utils::OS::shutdownComputer(action == u"hibernate" ? ShutdownDialogAction::Hibernate : ShutdownDialogAction::Suspend);
     }
 }
 

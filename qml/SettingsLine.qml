@@ -10,29 +10,41 @@ Item {
     property alias field: field
 
     width: parent?.width ?? 0
-    implicitHeight: Look.control
+    /** There is no room beside the field for what the number means. */
+    readonly property bool narrow: !!hint && width - field.x - field.width - 10 < 170
+    implicitHeight: Math.max(Look.control, title.implicitHeight) + (narrow ? note.height + 4 : 0)
 
     Text {
-        anchors.verticalCenter: parent.verticalCenter
+        id: title
+        textFormat: Text.PlainText
+        height: Math.max(Look.control, implicitHeight)
+        verticalAlignment: Text.AlignVCenter
         width: 170
         text: line.name
         color: Look.text
         font.pixelSize: Look.textSize
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
         elide: Text.ElideRight
     }
     LookField {
         id: field
         x: 178
+        y: (title.height - height) / 2
         width: 92
         horizontalAlignment: Text.AlignRight
         spoken: line.name
         onActiveFocusChanged: if (activeFocus) selectAll()
     }
     Text {
-        anchors { left: field.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter }
+        textFormat: Text.PlainText
+        id: note
+        x: line.narrow ? field.x : field.x + field.width + 10
+        y: line.narrow ? title.height + 4 : (title.height - height) / 2
+        width: line.width - x
         text: line.hint
         color: Look.dim
         font.pixelSize: Look.textSize - 1
-        elide: Text.ElideRight
+        wrapMode: Text.Wrap
     }
 }

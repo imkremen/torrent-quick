@@ -152,8 +152,10 @@ public:
     Q_INVOKABLE virtual QString madeOf() const;
     /** state: 0 not connected, 1 others cannot connect to here, 2 they can; nodes: of the DHT, -1 when it is off. */
     Q_INVOKABLE virtual QVariantMap connection() const { return {{QStringLiteral("state"), 2}, {QStringLiteral("nodes"), -1}}; }
-    /** Does what allDone() has asked for. */
+    /** Does what allDone() has asked for. The computer is only switched off after end(), so the program has to end then. */
     Q_INVOKABLE virtual void finishWith(const QString &action) { Q_UNUSED(action); }
+    /** Writes everything and closes, which can take some seconds. Nothing may be asked of the engine afterwards. */
+    virtual void end() {}
     /** After alreadyHere(): gives the trackers and web seeds of the second source to the torrent. */
     Q_INVOKABLE virtual void mergeTrackers() {}
     /** After moreInside(): adds the torrent files that lie in a finished torrent. */

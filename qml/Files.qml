@@ -105,6 +105,7 @@ FocusScope {
                 elide: Text.ElideMiddle
             }
             Text {
+                textFormat: Text.PlainText
                 id: size
                 anchors { right: root.fresh ? priority.left : track.left; rightMargin: 16 }
                 width: 80
@@ -131,6 +132,7 @@ FocusScope {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 id: percent
                 anchors { right: priority.left; rightMargin: 16 }
                 visible: !root.fresh
@@ -154,6 +156,7 @@ FocusScope {
                 onClicked: menu.ask(line.index)
                 background: Rectangle { radius: Look.radius; color: priority.down ? Look.pressed : priority.hovered ? Look.hover : "transparent" }
                 contentItem: Text {
+                    textFormat: Text.PlainText
                     leftPadding: 8
                     text: priority.text
                     color: line.priority === FileModel.High || line.priority === FileModel.Highest ? Look.states[0] : line.priority === FileModel.Skip ? Look.dim : Look.text
@@ -166,6 +169,7 @@ FocusScope {
     }
 
     Text {
+        textFormat: Text.PlainText
         anchors.centerIn: parent
         visible: list.count === 0
         text: root.empty

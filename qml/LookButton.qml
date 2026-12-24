@@ -26,6 +26,7 @@ AbstractButton {
         }
     }
     contentItem: Text {
+        textFormat: Text.PlainText
         id: label
         text: button.text
         color: button.main ? Look.accentInk : Look.text

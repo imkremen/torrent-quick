@@ -28,6 +28,7 @@ Item {
             border { width: tab.visualFocus ? 2 : 0; color: Look.accent }
         }
         contentItem: Text {
+            textFormat: Text.PlainText
             id: name
             text: tab.text
             color: tab.checked ? Look.text : Look.dim

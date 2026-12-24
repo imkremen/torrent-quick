@@ -13,9 +13,10 @@ The aim: everything qBittorrent 5.3.1 can do, in a window of our own. The engine
 | 6 | Search with the Python plugins of qBittorrent | done |
 | 7 | Log, statistics, lock with a password, switching off when done, file associations, web interface | done |
 | 8 | Languages, taking over torrents of an installed qBittorrent, accessibility, installers | done, but for an installer on Windows |
-| 9 | macOS, last, on the machines of GitHub | done: built, tested and packed on macOS 15 at GitHub; not on Intel |
+| 9 | macOS, last, on the machines of GitHub | done: built, tested and packed on macOS 15 and 26 at GitHub; not on Intel |
 
 Not taken over on purpose: `.qbtheme` files, which describe the old window, and the donation page and update check of qBittorrent.
+
 ## What is there and what is missing
 
 There, as in qBittorrent, unless something is said:
@@ -39,11 +40,18 @@ Missing:
 - `--relative-fastresume`, `--webui-port` and `--torrenting-port`; the ports are in the settings
 - Taking over the settings of the old window itself and of its web interface
 
+Better before the program grows further:
+
+- `Engine` is one wide interface; split it into list, adding and session when it is next touched, and map the numbers of the engine (share limits, layout, stop condition) onto names of our own, so that a newer engine cannot change what is stored.
+- `Demo` answers with success where it has nothing: one set of tests that runs against both would keep them alike.
+- The settings carry the number of qBittorrent's format (`Meta/MigrationVersion`) and `window.ini` one of its own, but nothing reads them yet. With the first engine whose number is higher than 12 the steps of its `app/upgrade.cpp` are needed.
+- With some thousand new torrents the first end takes half a minute, as the engine writes one file for each.
+
 Tried only by programs, never by a person: sleeping and switching off, letters, notifications, the tray on Linux, file associations on a real system. On macOS nobody has used the program yet: only the tests and pictures from GitHub.
 
 ## To remember
 
 - The tests make their torrents without `lt::set_piece_hashes` too, and with whole pieces per file.
 - A field for a password has no name for screen readers in Qt, so it stands in the description, which Qt tells from 6.12 on; `Accessible.name` set where a control is used does not win over the one inside the control.
-- Making torrents: `lt::set_piece_hashes` of libtorrent 2.1.3 (MSYS2) crashes on Windows shortly after it is done, as its threads outlive what they use. Seen 8 times out of 8 when called again and again; downloading and seeding sessions were fine 120 times out of 120. The engine makes torrents with it, so this needs another libtorrent or a process of its own.
+- libtorrent 2.1.3 of MSYS2 mixes two kinds of threads: Boost.Asio's timer thread is started as `win_thread` in one part of it and waited for with `pthread_join` in another, so memory is freed under a running thread. Under load 5 of 8 runs of the test that opens and closes the engine often crashed; `src/threads.cpp` makes it wait, and then none of 32 did. `lt::set_piece_hashes` crashed for the same reason. It can go when the package is built right.
 - `TableView.moveColumn` of Qt 6.12.1 makes the next added row crash; the model keeps the order of columns instead.

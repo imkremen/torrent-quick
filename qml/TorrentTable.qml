@@ -144,6 +144,7 @@ FocusScope {
 
             Rectangle { anchors.fill: parent; color: header.from >= 0 && header.from === root.placeOf(title.kind) ? Look.pressed : hover.hovered && header.from < 0 ? Look.hover : "transparent" }
             Text {
+                textFormat: Text.PlainText
                 anchors { fill: parent; leftMargin: 10; rightMargin: title.ordered ? 22 : 10 }
                 text: title.display
                 color: title.ordered ? Look.text : Look.dim
@@ -338,6 +339,7 @@ FocusScope {
                             }
                         }
                         Text {
+                            textFormat: Text.PlainText
                             id: percent
                             anchors { right: parent.right; rightMargin: 8 }
                             width: 44
@@ -411,6 +413,7 @@ FocusScope {
         }
 
         Text {
+            textFormat: Text.PlainText
             anchors.centerIn: parent
             visible: table.rows === 0
             text: !root.engine.ready ? qsTr("Loading…") : root.torrents.search ? qsTr("Nothing found") : root.torrents.filter === 0 ? qsTr("No torrents yet. Drop a torrent file here or press +.") : qsTr("No torrents here")

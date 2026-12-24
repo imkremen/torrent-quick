@@ -17,11 +17,14 @@ Item {
     opacity: enabled ? 1 : 0.45
 
     Text {
+        textFormat: Text.PlainText
         anchors.verticalCenter: parent.verticalCenter
         width: line.nameWidth
         text: line.name
         color: Look.text
         font.pixelSize: Look.textSize
+        wrapMode: Text.Wrap
+        maximumLineCount: 2
         elide: Text.ElideRight
     }
     LookChoice {

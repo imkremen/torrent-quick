@@ -933,8 +933,8 @@
             <translation>Нічого не знайдено</translation>
         </message>
         <message>
-            <source>What to look for on the sites</source>
-            <translation>Що шукати на сайтах</translation>
+            <source>Search the sites</source>
+            <translation>Шукати на сайтах</translation>
         </message>
         <message>
             <source>Forget these</source>
@@ -1232,6 +1232,10 @@
         <message>
             <source>Finished: %1</source>
             <translation>Завершено: %1</translation>
+        </message>
+        <message>
+            <source>Not started for "%1": its name or folder has characters that a batch file would take for commands</source>
+            <translation>Не запущено для «%1»: у назві чи теці є символи, які пакетний файл сприйняв би за команди</translation>
         </message>
         <message>
             <source>Started for "%1": %2</source>
@@ -2017,6 +2021,10 @@
             <translation>Вікно на Qt Quick поверх незміненого рушія &lt;a href="https://www.qbittorrent.org/"&gt;qBittorrent&lt;/a&gt;, праці багатьох його авторів. Цю програму створили не вони.</translation>
         </message>
         <message>
+            <source>&lt;a href="%1"&gt;Source code&lt;/a&gt;. The countries of peers come from &lt;a href="https://db-ip.com"&gt;DB-IP&lt;/a&gt;.</source>
+            <translation>&lt;a href="%1"&gt;Вихідний код&lt;/a&gt;. Країни пірів визначено за &lt;a href="https://db-ip.com"&gt;DB-IP&lt;/a&gt;.</translation>
+        </message>
+        <message>
             <source>Free software under the GNU General Public License, version 3 or later. There is no warranty.</source>
             <translation>Вільна програма за ліцензією GNU General Public License, версії 3 або новішої. Без жодних гарантій.</translation>
         </message>
@@ -2066,6 +2074,14 @@
         <message>
             <source>The torrent could not be made</source>
             <translation>Не вдалося створити торент</translation>
+        </message>
+        <message>
+            <source>Cannot write into the folder %1</source>
+            <translation>Не вдається писати в теку %1</translation>
+        </message>
+        <message>
+            <source>Not everything was taken over from qBittorrent: %1</source>
+            <translation>З qBittorrent перенесено не все: %1</translation>
         </message>
         <message>
             <source>%1 is already in the list</source>
@@ -4379,6 +4395,33 @@
         <message>
             <source>Period: %1</source>
             <translation>Проміжок: %1</translation>
+        </message>
+    </context>
+    <context>
+        <name>Start</name>
+        <message>
+            <source>Torrents</source>
+            <translation>Торенти</translation>
+        </message>
+        <message>
+            <source>These settings were last in use on the computer “%1”, and the program did not end there as it should. Use them here now? It must not run there at the same time.
+
+%2</source>
+            <translation>Востаннє ці налаштування використовувались на комп'ютері «%1», і програма там не завершилась як слід. Узяти їх тут? Одночасно там вона працювати не повинна.
+
+%2</translation>
+        </message>
+        <message>
+            <source>The program is already running with these settings, but does not answer.</source>
+            <translation>Програма вже працює з цими налаштуваннями, але не відповідає.</translation>
+        </message>
+        <message>
+            <source>The program cannot start.</source>
+            <translation>Програма не може запуститися.</translation>
+        </message>
+        <message>
+            <source>Saving the torrents…</source>
+            <translation>Зберігаються торенти…</translation>
         </message>
     </context>
     <context>

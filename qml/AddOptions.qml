@@ -81,7 +81,7 @@ Column {
     Item {
         width: parent.width
         height: Look.control
-        Text { anchors.verticalCenter: parent.verticalCenter; text: qsTr("Tags"); color: Look.text; font.pixelSize: Look.textSize }
+        Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: qsTr("Tags"); color: Look.text; font.pixelSize: Look.textSize }
         LookButton {
             id: tagButton
             anchors { left: parent.left; leftMargin: 178; right: parent.right }

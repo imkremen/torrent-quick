@@ -32,7 +32,7 @@ namespace
 
     const QRegularExpression &pictures()
     {
-        static const QRegularExpression expression {uR"(<img\b[^>]*?\bsrc\s*=\s*["']([^"']+)["'][^>]*>)"_s, QRegularExpression::CaseInsensitiveOption};
+        static const QRegularExpression expression {uR"x(<img\b[^>]*?\bsrc\s*=\s*(?|"([^"]*)"|'([^']*)'|([^\s>"']+))[^>]*>)x"_s, QRegularExpression::CaseInsensitiveOption};
         return expression;
     }
 
@@ -55,7 +55,7 @@ namespace
                 text.replace(code, html);
             text.replace(u'\n', u"<br>"_s);
         }
-        static const QRegularExpression loaders {uR"(<(style|script|link|object|iframe|embed)\b.*?(</\1>|>)|\b(background|style)\s*=\s*("[^"]*"|'[^']*'))"_s
+        static const QRegularExpression loaders {uR"(<(style|script|link|object|iframe|embed)\b.*?(</\1>|>)|\b(background|style)\s*=\s*("[^"]*"|'[^']*'|[^\s>]+))"_s
             , QRegularExpression::CaseInsensitiveOption | QRegularExpression::DotMatchesEverythingOption};
         return text.remove(loaders);
     }

@@ -27,7 +27,7 @@ Popup {
         width: 300
         spacing: 12
         Glyph { anchors.horizontalCenter: parent.horizontalCenter; size: 40; name: "lock"; color: Look.dim }
-        Text { anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Locked"); color: Look.text; font { pixelSize: Look.textSize + 4; weight: Font.DemiBold } }
+        Text { textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; text: qsTr("Locked"); color: Look.text; font { pixelSize: Look.textSize + 4; weight: Font.DemiBold } }
         LookField {
             id: word
             objectName: "lockWord"
@@ -37,7 +37,7 @@ Popup {
             spoken: placeholderText
             Keys.onReturnPressed: open.click()
         }
-        Text { id: wrong; visible: false; text: qsTr("This is not the password"); color: Look.states[7]; font.pixelSize: Look.textSize }
+        Text { textFormat: Text.PlainText; id: wrong; visible: false; text: qsTr("This is not the password"); color: Look.states[7]; font.pixelSize: Look.textSize }
         Row {
             anchors.right: parent.right
             spacing: 8

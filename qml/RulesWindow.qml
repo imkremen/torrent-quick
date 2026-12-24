@@ -71,6 +71,7 @@ LookDialog {
     Timer { id: later; interval: 500; onTriggered: root.store() }
 
     Text {
+        textFormat: Text.PlainText
         visible: root.opened && !root.engine.settings().rssRules && root.engine.settings().rssRules !== undefined
         width: parent.width
         text: qsTr("Rules are off now. The settings under “RSS and search” turn them on.")
@@ -109,7 +110,7 @@ LookDialog {
                     LookCheck { id: on; x: 8; anchors.verticalCenter: parent.verticalCenter; checked: line.one?.on ?? false; Accessible.name: line.one?.name ?? ""; onToggled: { root.feeds.setRule({ name: line.one.name, on: checked }); root.refresh() } }
                     Text { anchors { left: parent.left; leftMargin: 36; right: parent.right; rightMargin: 8; verticalCenter: parent.verticalCenter } text: line.one?.name ?? ""; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize; elide: Text.ElideRight }
                 }
-                Text { anchors.centerIn: parent; visible: list.count === 0; text: qsTr("No rules yet"); color: Look.dim; font.pixelSize: Look.textSize }
+                Text { textFormat: Text.PlainText; anchors.centerIn: parent; visible: list.count === 0; text: qsTr("No rules yet"); color: Look.dim; font.pixelSize: Look.textSize }
             }
             Row {
                 id: does
@@ -144,7 +145,7 @@ LookDialog {
                 LookCheck { id: smart; text: qsTr("Take every episode once only"); onToggled: root.store() }
                 SettingsLine { id: days; name: qsTr("Rest after a match"); hint: qsTr("days; empty means no rest"); field.onTextEdited: later.restart() }
                 SettingsLine { id: priority; name: qsTr("Turn"); hint: qsTr("rules with a lower number go first"); field.onTextEdited: later.restart() }
-                Text { visible: !!root.rule?.last; text: qsTr("Last match: %1").arg(root.rule?.last ?? ""); color: Look.dim; font.pixelSize: Look.textSize - 1 }
+                Text { textFormat: Text.PlainText; visible: !!root.rule?.last; text: qsTr("Last match: %1").arg(root.rule?.last ?? ""); color: Look.dim; font.pixelSize: Look.textSize - 1 }
 
                 Heading { text: qsTr("From these feeds") }
                 Repeater {

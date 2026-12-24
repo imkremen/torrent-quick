@@ -4,8 +4,11 @@
 #include <QBitArray>
 #include <QDir>
 #include <QFuture>
+#include <QSysInfo>
 #include <QTemporaryFile>
 #include <QUrl>
+
+#include <utility>
 
 #include "adder.h"
 #include "base/bittorrent/addtorrentparams.h"
@@ -21,6 +24,7 @@
 #include "base/bittorrent/torrentinfo.h"
 #include "base/bittorrent/trackerentry.h"
 #include "base/bittorrent/trackerentrystatus.h"
+#include "base/exceptions.h"
 #include "base/logger.h"
 #include "base/net/downloadmanager.h"
 #include "base/net/geoipmanager.h"
@@ -37,10 +41,13 @@
 #include "base/tagset.h"
 #include "base/torrentfileswatcher.h"
 #include "base/utils/fs.h"
+#include "base/types.h"
+#include "base/utils/os.h"
 #include "host.h"
 #include "options.h"
 #include "qbtfeeds.h"
 #include "takeover.h"
+#include "threads.h"
 #include "qbtfinder.h"
 
 using namespace Qt::Literals;
@@ -91,6 +98,7 @@ namespace
 QbtEngine::QbtEngine(const QString &profile, const QString &configuration, QObject *parent)
     : Engine(parent)
 {
+    waitForThreadsOfLibtorrent();
     // The order is the one of qBittorrent's own Application.
     qRegisterMetaType<Log::Msg>("Log::Msg");
     qRegisterMetaType<Log::Peer>("Log::Peer");
@@ -101,18 +109,30 @@ QbtEngine::QbtEngine(const QString &profile, const QString &configuration, QObje
     const QString folder = Profile::instance()->location(SpecialFolder::Config).data();
     m_folder = folder;
     QDir().mkpath(folder);
-    m_lock = std::make_unique<QLockFile>(folder + u"/lock"_s);
+    m_lock = std::make_unique<QLockFile>(lockOf(folder));
     m_lock->setStaleLockTime(0);
     if (!m_lock->tryLock(100))
     {
+        const bool taken = m_lock->error() == QLockFile::LockFailedError;
+        qint64 process = 0;
+        QString computer;
+        QString program;
+        if (m_lock->getLockInfo(&process, &computer, &program) && computer == QSysInfo::machineHostName())
+            computer.clear();
         m_lock.reset();
         Profile::freeInstance();
         Logger::freeInstance();
-        throw AlreadyRunning(folder);
+        if (taken)
+            throw AlreadyRunning(folder, computer);
+        throw std::runtime_error(tr("Cannot write into the folder %1").arg(QDir::toNativeSeparators(folder)).toStdString());
     }
 
     SettingsStorage::initInstance();
     Preferences::initInstance();
+    // The kind of settings this engine writes, as qBittorrent itself numbers it: MIGRATION_VERSION in its app/upgrade.cpp.
+    // A later engine can tell by it what has to be brought up to date.
+    if (const QString key = u"Meta/MigrationVersion"_s; !SettingsStorage::instance()->hasKey(key))
+        SettingsStorage::instance()->storeValue(key, 12);
     // Without a window of its own the engine would think of a server: a web interface for everybody, and a queue.
     for (const QString &key : {u"BitTorrent/Session/QueueingSystemEnabled"_s, u"WebUI/Enabled"_s})
     {
@@ -128,8 +148,16 @@ QbtEngine::QbtEngine(const QString &profile, const QString &configuration, QObje
     connect(Logger::instance(), &Logger::newLogMessage, this, written);
     connect(Logger::instance(), &Logger::newLogPeer, this, written);
     m_host = new Host; // before the session, whose first words belong into the log
-    TakeOver::carryOut();
-    BitTorrent::Session::initInstance();
+    if (const QString wrong = TakeOver::carryOut(); !wrong.isEmpty())
+        QTimer::singleShot(0, this, [this, wrong] { emit failed(tr("Not everything was taken over from qBittorrent: %1").arg(wrong)); });
+    try
+    {
+        BitTorrent::Session::initInstance();
+    }
+    catch (const Exception &problem) // which is not one of the standard library
+    {
+        throw std::runtime_error(problem.message().toStdString());
+    }
 
     // Changes come in flocks; the window hears of them together.
     m_showing.setSingleShot(true);
@@ -200,26 +228,39 @@ QbtEngine::QbtEngine(const QString &profile, const QString &configuration, QObje
 
 QbtEngine::~QbtEngine()
 {
+    end();
+}
+
+void QbtEngine::end()
+{
+    if (!m_lock)
+        return;
+    m_showing.stop();
+    m_measuring.stop();
+    m_writing.stop();
     if (auto *session = BitTorrent::Session::instance())
         session->disconnect(this);
     stopMaking();
     m_host->end();
-    delete m_finder;
-    delete m_feeds;
+    delete std::exchange(m_finder, nullptr);
+    delete std::exchange(m_feeds, nullptr);
     SearchPluginManager::freeInstance();
     Application::endRss();
     TorrentFilesWatcher::freeInstance();
-    delete m_adding;
+    delete std::exchange(m_adding, nullptr);
     BitTorrent::Session::freeInstance();
     Net::ReverseResolution::freeInstance();
     Net::GeoIPManager::freeInstance();
     Net::DownloadManager::freeInstance();
     Net::ProxyConfigurationManager::freeInstance();
-    delete m_host; // it keeps settings and writes the log until here
+    delete std::exchange(m_host, nullptr); // it keeps settings and writes the log until here
     Preferences::freeInstance();
     SettingsStorage::freeInstance();
     Logger::freeInstance();
     Profile::freeInstance();
+    m_lock.reset();
+    if (!m_switchOff.isEmpty())
+        Utils::OS::shutdownComputer(m_switchOff == u"reboot" ? ShutdownDialogAction::Reboot : ShutdownDialogAction::Shutdown);
 }
 
 void QbtEngine::restored()

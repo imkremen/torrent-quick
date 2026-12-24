@@ -56,8 +56,8 @@ FocusScope {
         SearchBox {
             id: words
             objectName: "findWords"
-            width: Math.max(160, top.width - where.width - category.width - go.width - manage.width - 32)
-            placeholderText: qsTr("What to look for on the sites")
+            width: Math.max(90, top.width - where.width - category.width - go.width - manage.width - 32)
+            placeholderText: qsTr("Search the sites")
             Keys.onReturnPressed: root.start()
             Keys.onDownPressed: if ((root.finder?.history.length ?? 0) > 0) earlier.popup(words, 0, words.height)
             LookMenu {
@@ -75,14 +75,14 @@ FocusScope {
         LookChoice {
             id: category
             objectName: "findCategory"
-            width: 150
+            width: root.width < 760 ? 132 : 150
             choices: root.finder && root.finder.plugins ? root.finder.categoriesOf(root.plugins) : []
             value: "all"
             Accessible.name: qsTr("Category")
         }
         LookButton {
             id: where
-            width: 170
+            width: root.width < 760 ? 134 : 170
             text: root.plugins[0] === "enabled" ? qsTr("on all that are on") : root.plugins[0] === "all" ? qsTr("on all sites") : root.plugins.length === 1 ? root.finder?.plugins.find(one => one.name === root.plugins[0])?.title ?? "" : qsTr("on %1 sites").arg(root.plugins.length)
             onClicked: sites.popup(where, 0, height)
             LookMenu {
@@ -119,7 +119,7 @@ FocusScope {
             anchors.centerIn: parent
             visible: !root.search
             spacing: 12
-            Text { anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(460, root.width - 60); horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: Look.dim; font.pixelSize: Look.textSize + 1
+            Text { textFormat: Text.PlainText; anchors.horizontalCenter: parent.horizontalCenter; width: Math.min(460, root.width - 60); horizontalAlignment: Text.AlignHCenter; wrapMode: Text.Wrap; color: Look.dim; font.pixelSize: Look.textSize + 1
                 text: root.finder?.missing || ((root.finder?.plugins.length ?? 0) === 0 ? qsTr("Every site needs a plugin, and there is none yet.") : qsTr("What is found will be shown here.")) }
             LookButton { anchors.horizontalCenter: parent.horizontalCenter; visible: !!root.finder?.missing; text: qsTr("Look for Python again"); onClicked: root.finder.lookForPython() }
             LookButton { anchors.horizontalCenter: parent.horizontalCenter; visible: !root.finder?.missing && (root.finder?.plugins.length ?? 0) === 0; text: qsTr("Plugins…"); onClicked: managing.open() }
@@ -158,7 +158,7 @@ FocusScope {
             anchors { left: parent.left; top: tabs.bottom; margins: 8; leftMargin: 12 }
             spacing: 8
             component Small: LookField { width: 64; onTextChanged: root.read(); validator: DoubleValidator { bottom: 0 } }
-            component Label: Text { height: Look.control; verticalAlignment: Text.AlignVCenter; color: Look.dim; font.pixelSize: Look.textSize - 1 }
+            component Label: Text { textFormat: Text.PlainText; height: Look.control; verticalAlignment: Text.AlignVCenter; color: Look.dim; font.pixelSize: Look.textSize - 1 }
             SearchBox { id: tail; objectName: "findFilter"; width: 190; placeholderText: qsTr("Search in these"); onTextChanged: root.read() }
             Label { text: qsTr("Seeds") }
             Small { id: leastSeeds; objectName: "leastSeeds"; placeholderText: qsTr("from"); spoken: qsTr("Seeds, at least") }
@@ -215,7 +215,7 @@ FocusScope {
         refuse: qsTr("Close")
         width: 560
         check: () => { sources.text = ""; installing.open(); return " " }
-        Text { width: parent.width; wrapMode: Text.Wrap; color: Look.dim; font.pixelSize: Look.textSize - 1; text: root.finder?.missing || qsTr("A plugin is a program written by somebody. Install only those you trust, and mind the law of your country.") }
+        Text { textFormat: Text.PlainText; width: parent.width; wrapMode: Text.Wrap; color: Look.dim; font.pixelSize: Look.textSize - 1; text: root.finder?.missing || qsTr("A plugin is a program written by somebody. Install only those you trust, and mind the law of your country.") }
         ListView {
             width: parent.width
             height: Math.min(300, Math.max(60, contentHeight))

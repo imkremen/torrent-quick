@@ -76,6 +76,7 @@ FocusScope {
                     }
                     background: Rectangle { radius: Look.radius; color: title.hovered ? Look.hover : "transparent" }
                     contentItem: Text {
+                        textFormat: Text.PlainText
                         leftPadding: 8
                         rightPadding: title.ordered ? 18 : 8
                         text: title.text
@@ -182,6 +183,7 @@ FocusScope {
         }
     }
     Text {
+        textFormat: Text.PlainText
         anchors.centerIn: list
         visible: list.count === 0
         text: root.empty

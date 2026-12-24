@@ -25,7 +25,7 @@ LookDialog {
         width: parent.width
         spacing: 8
         LookChoice { objectName: "journalKind"; width: 190; choices: [{ value: "messages", text: qsTr("Messages") }, { value: "peers", text: qsTr("Peers kept out") }]; value: root.kind; Accessible.name: qsTr("What to show"); onChosen: value => root.kind = value }
-        SearchBox { id: words; objectName: "journalSearch"; width: 220; placeholderText: qsTr("Search") }
+        SearchBox { id: words; objectName: "journalSearch"; width: Math.min(220, parent.width - 206 - copy.width - (which.visible ? which.width + 8 : 0)); placeholderText: qsTr("Search") }
         LookButton {
             id: which
             visible: root.kind === "messages"
@@ -46,11 +46,11 @@ LookDialog {
                 }
             }
         }
-        LookButton { text: qsTr("Copy"); onClicked: root.engine.copyText((table.chosen.length > 0 ? table.chosenLines : table.ordered).map(one => one.cells.join("\t")).join("\n")) }
+        LookButton { id: copy; text: qsTr("Copy"); onClicked: root.engine.copyText((table.chosen.length > 0 ? table.chosenLines : table.ordered).map(one => one.cells.join("\t")).join("\n")) }
     }
     Rectangle {
         width: parent.width
-        height: Math.min(440, (root.Overlay.overlay?.height ?? 720) - 230)
+        height: Math.min(440, (root.Overlay.overlay?.height ?? 720) - 232)
         color: Look.list
         radius: Look.radius
         border.color: Look.line

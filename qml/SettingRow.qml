@@ -36,6 +36,7 @@ Column {
         sourceComponent: ({ switch: toggle, choice: choice, lines: lines, action: action })[row.setting.kind] ?? field
     }
     Text {
+        textFormat: Text.PlainText
         visible: !!text && ["switch", "lines", "text", "secret", "folder", "file", "choice"].includes(row.setting.kind)
         x: row.setting.kind === "switch" ? 28 : row.setting.kind === "lines" ? 0 : row.nameWidth + 8
         width: parent.width - x
@@ -46,6 +47,7 @@ Column {
     }
 
     component Name: Text {
+        textFormat: Text.PlainText
         width: row.nameWidth
         text: row.setting.name
         color: Look.text
@@ -84,6 +86,7 @@ Column {
                 onTextChanged: if (text !== row.textOf(row.value)) row.edited(row.setting.key, parent.counts ? row.numberOf(text) : text)
             }
             Text {
+                textFormat: Text.PlainText
                 visible: parent.counts || row.setting.kind === "time"
                 anchors { left: input.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter }
                 text: row.setting.hint ?? ""
@@ -137,6 +140,9 @@ Column {
     }
     Component {
         id: action
-        LookButton { x: row.nameWidth + 8; objectName: row.setting.key; text: row.setting.name; onClicked: row.acted(row.setting.key) }
+        Item {
+            implicitHeight: press.height
+            LookButton { id: press; x: Math.max(0, Math.min(row.nameWidth + 8, parent.width - width)); objectName: row.setting.key; text: row.setting.name; onClicked: row.acted(row.setting.key) }
+        }
     }
 }

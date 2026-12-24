@@ -21,7 +21,7 @@ LookDialog {
             width: parent.width
             height: modelData.value === undefined ? 28 : 20
             Heading { visible: modelData.value === undefined; anchors.bottom: parent.bottom; text: modelData.name }
-            Text { visible: modelData.value !== undefined; text: modelData.name; color: Look.dim; font.pixelSize: Look.textSize }
+            Text { textFormat: Text.PlainText; visible: modelData.value !== undefined; text: modelData.name; color: Look.dim; font.pixelSize: Look.textSize }
             Text { anchors.right: parent.right; text: modelData.value ?? ""; textFormat: Text.PlainText; color: Look.text; font.pixelSize: Look.textSize }
         }
     }

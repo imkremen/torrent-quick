@@ -9,6 +9,7 @@
 #include <QObject>
 
 #include "base/bittorrent/torrentcreator.h"
+#include "threads.h"
 
 using namespace Qt::Literals;
 
@@ -32,6 +33,7 @@ namespace
 
 void Maker::run(const QString &job)
 {
+    waitForThreadsOfLibtorrent();
     const QJsonObject wanted = QJsonDocument::fromJson(QByteArray::fromBase64(job.toLatin1())).object();
     BitTorrent::TorrentCreatorParams params;
     params.sourcePath = Path(wanted.value(u"path").toString());

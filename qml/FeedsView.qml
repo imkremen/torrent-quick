@@ -107,8 +107,8 @@ FocusScope {
                 AbstractButton {
                     id: fold
                     visible: line.one?.folder ?? false
-                    x: (line.one?.depth ?? 0) * 14 - 2
-                    width: 18
+                    x: (line.one?.depth ?? 0) * 14
+                    width: 16
                     height: parent.height
                     focusPolicy: Qt.NoFocus
                     Accessible.name: line.shut ? qsTr("Open") : qsTr("Close")
@@ -139,7 +139,7 @@ FocusScope {
                     font { pixelSize: Look.textSize; weight: line.unread > 0 ? Font.DemiBold : Font.Normal }
                     elide: Text.ElideRight
                 }
-                Text { id: count; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: line.unread || ""; color: Look.dim; font.pixelSize: Look.textSize - 1 }
+                Text { textFormat: Text.PlainText; id: count; anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter } text: line.unread || ""; color: Look.dim; font.pixelSize: Look.textSize - 1 }
             }
         }
     }

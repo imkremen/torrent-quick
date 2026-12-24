@@ -12,6 +12,7 @@
 
 #include "base/bittorrent/bencoderesumedatastorage.h"
 #include "base/bittorrent/dbresumedatastorage.h"
+#include "base/exceptions.h"
 #include "base/logger.h"
 #include "base/profile.h"
 #include "base/settingsstorage.h"
@@ -178,23 +179,32 @@ bool TakeOver::ask(const QVariantMap &wanted)
     return write(notePath(), QJsonObject::fromVariantMap(wanted));
 }
 
-void TakeOver::carryOut()
+QString TakeOver::carryOut()
 {
     const QJsonObject wanted = read(notePath());
     if (wanted.isEmpty())
-        return;
+        return {};
     // Gone before it begins: if it fails, it does not fail at every start.
     QFile::remove(notePath());
-    const Places places = placesOf(wanted.value(u"from"_s).toString());
-    const QString config = specialFolderLocation(SpecialFolder::Config).data();
-    if (wanted.value(u"settings"_s).toBool())
-        takeSettings(places);
-    if (wanted.value(u"categories"_s).toBool())
-        merge(places.config + u"/categories.json"_s, config + u"/categories.json"_s);
-    if (wanted.value(u"feeds"_s).toBool())
-        merge(places.config + u"/rss/feeds.json"_s, config + u"/rss/feeds.json"_s);
-    if (wanted.value(u"rules"_s).toBool())
-        merge(places.config + u"/rss/download_rules.json"_s, config + u"/rss/download_rules.json"_s);
-    if (wanted.value(u"torrents"_s).toBool())
-        takeTorrents(places, wanted.value(u"start"_s).toBool());
+    try
+    {
+        const Places places = placesOf(wanted.value(u"from"_s).toString());
+        const QString config = specialFolderLocation(SpecialFolder::Config).data();
+        if (wanted.value(u"settings"_s).toBool())
+            takeSettings(places);
+        if (wanted.value(u"categories"_s).toBool())
+            merge(places.config + u"/categories.json"_s, config + u"/categories.json"_s);
+        if (wanted.value(u"feeds"_s).toBool())
+            merge(places.config + u"/rss/feeds.json"_s, config + u"/rss/feeds.json"_s);
+        if (wanted.value(u"rules"_s).toBool())
+            merge(places.config + u"/rss/download_rules.json"_s, config + u"/rss/download_rules.json"_s);
+        if (wanted.value(u"torrents"_s).toBool())
+            takeTorrents(places, wanted.value(u"start"_s).toBool());
+    }
+    catch (const Exception &problem)
+    {
+        LogMsg(problem.message(), Log::CRITICAL);
+        return problem.message();
+    }
+    return {};
 }

@@ -5,6 +5,7 @@
 #include <QElapsedTimer>
 #include <QJsonArray>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QLocalSocket>
 #include <QThread>
 
@@ -53,7 +54,7 @@ void Handover::read(QLocalSocket *socket)
         return;
     }
     const QJsonDocument message = QJsonDocument::fromJson(socket->readLine(mostBytes));
-    if (!message.isArray())
+    if (!message.isObject())
     {
         socket->abort();
         return;
@@ -61,14 +62,14 @@ void Handover::read(QLocalSocket *socket)
     socket->write("taken\n");
     socket->flush();
     QStringList sources;
-    for (const QJsonValue &one : message.array())
+    for (const QJsonValue &one : message[u"sources"_s].toArray())
         sources.append(one.toString());
-    emit taken(sources);
+    emit taken(sources, message[u"options"_s].toObject().toVariantMap());
 }
 
-bool Handover::give(const QString &folder, const QStringList &sources)
+bool Handover::give(const QString &folder, const QStringList &sources, const QVariantMap &options)
 {
-    const QByteArray message = QJsonDocument(QJsonArray::fromStringList(sources)).toJson(QJsonDocument::Compact) + '\n';
+    const QByteArray message = QJsonDocument(QJsonObject {{u"sources"_s, QJsonArray::fromStringList(sources)}, {u"options"_s, QJsonObject::fromVariantMap(options)}}).toJson(QJsonDocument::Compact) + '\n';
     if (message.size() > mostBytes)
         return false;
     // The other one may just be starting too.

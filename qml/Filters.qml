@@ -128,6 +128,7 @@ ListView {
                 elide: Text.ElideRight
             }
             Text {
+                textFormat: Text.PlainText
                 id: count
                 anchors { right: parent.right; rightMargin: 10; verticalCenter: parent.verticalCenter }
                 text: item.heading ? "" : item.number

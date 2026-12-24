@@ -3,22 +3,30 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QFileInfo>
 #include <QFileOpenEvent>
 #include <QIcon>
-#include <QJsonDocument>
-#include <QJsonObject>
+#include <QMessageBox>
 #include <QProcess>
 #include <QQmlApplicationEngine>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QSessionManager>
+#include <QSocketNotifier>
 #include <QStyleHints>
 #include <QSystemTrayIcon>
+#include <QThread>
 
 #ifdef Q_OS_WIN
 #include <windows.h>
+#endif
+#ifdef Q_OS_UNIX
+#include <csignal>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 #include "backdrop.h"
@@ -37,15 +45,19 @@ using namespace Qt::Literals;
 
 namespace
 {
-    /** macOS gives files and links to a running program this way, also the ones it was started with. */
+    /** macOS gives files and links to a running program this way, also the ones it was started with, and tells it to end. */
     class Opened final : public QObject
     {
     public:
         std::function<void (const QString &)> take;
+        std::function<void ()> ending;
 
     private:
         bool eventFilter(QObject *object, QEvent *event) override
         {
+            // From the Dock, or when the user logs out: a window that only hides would hold that up.
+            if (event->type() == QEvent::Quit)
+                ending();
             if (event->type() != QEvent::FileOpen)
                 return QObject::eventFilter(object, event);
             const auto *open = static_cast<QFileOpenEvent *>(event);
@@ -53,6 +65,85 @@ namespace
             return true;
         }
     };
+
+#ifdef Q_OS_UNIX
+    int wakeUp[2] = {-1, -1};
+
+    /** Systems tell programs to end by a signal, for example when they are switched off. Little is allowed in here. */
+    void onSignal(int)
+    {
+        const char one = 1;
+        [[maybe_unused]] const auto written = write(wakeUp[1], &one, 1);
+    }
+
+    void onSignals(QObject *parent, const std::function<void ()> &does)
+    {
+        if (socketpair(AF_UNIX, SOCK_STREAM, 0, wakeUp) != 0)
+            return;
+        QObject::connect(new QSocketNotifier(wakeUp[0], QSocketNotifier::Read, parent), &QSocketNotifier::activated, parent, [does](const QSocketDescriptor socket)
+        {
+            char one = 0;
+            if (read(int(socket), &one, 1) == 1)
+                does();
+        });
+        for (const int number : {SIGTERM, SIGINT, SIGHUP})
+            std::signal(number, onSignal);
+    }
+#endif
+
+    /** What the program says before there is a window. */
+    struct Start
+    {
+        Q_DECLARE_TR_FUNCTIONS(Start)
+    };
+
+#ifdef WITH_ENGINE
+    /** The engine on its folder; nothing when another start has it or it cannot be had, which has been told then. */
+    std::unique_ptr<QbtEngine> startEngine(const QString &profile, const QString &configuration, const QStringList &sources, const QVariantMap &how, int &result)
+    {
+        result = 1;
+        QElapsedTimer waited;
+        waited.start();
+        while (true)
+        {
+            QString problem;
+            try
+            {
+                return std::make_unique<QbtEngine>(profile, configuration);
+            }
+            catch (const AlreadyRunning &error)
+            {
+                if (Handover::give(error.folder, sources, how))
+                {
+                    result = 0;
+                    return {};
+                }
+                // After a crash there, or when a portable folder has moved.
+                if (!error.computer.isEmpty())
+                {
+                    if (QMessageBox::question(nullptr, Start::tr("Torrents"), Start::tr("These settings were last in use on the computer “%1”, and the program did not end there as it should. Use them here now? It must not run there at the same time.\n\n%2")
+                        .arg(error.computer, QDir::toNativeSeparators(error.folder))) == QMessageBox::Yes && QFile::remove(QbtEngine::lockOf(error.folder)))
+                        continue;
+                    return {};
+                }
+                // The one before may still be writing its last; then it is our turn.
+                if (waited.elapsed() < 60'000)
+                {
+                    QThread::msleep(500);
+                    continue;
+                }
+                problem = Start::tr("The program is already running with these settings, but does not answer.");
+            }
+            catch (const std::exception &error)
+            {
+                problem = QString::fromUtf8(error.what());
+            }
+            qCritical("Cannot start: %s", qUtf8Printable(problem));
+            QMessageBox::critical(nullptr, Start::tr("Torrents"), Start::tr("The program cannot start.") + u"\n\n"_s + problem);
+            return {};
+        }
+    }
+#endif
 
     /** Scrolls, orders and updates, and says how long the slowest and the usual step took. */
     void measure(QQuickWindow *window, Demo &demo)
@@ -130,7 +221,6 @@ static int run(int argc, char *argv[], QStringList &again)
     options.addPositionalArgument(u"torrents"_s, u"Torrent files, magnet links or addresses to add."_s, u"[torrents...]"_s);
     options.process(app);
 
-
     // Another program, already running, may have another folder as its current one.
     QStringList sources = options.positionalArguments();
     for (QString &source : sources)
@@ -153,8 +243,9 @@ static int run(int argc, char *argv[], QStringList &again)
     }
     if (options.isSet(u"skip-dialog"_s))
         how.insert(u"ask"_s, options.value(u"skip-dialog"_s) != u"true");
-    if (!sources.isEmpty() && !how.isEmpty())
-        sources.append(u"@options:"_s + QString::fromUtf8(QJsonDocument(QJsonObject::fromVariantMap(how)).toJson(QJsonDocument::Compact)));
+    QList<std::pair<QStringList, QVariantMap>> given; // that nobody has taken yet
+    if (!sources.isEmpty())
+        given.append({sources, how});
 
     Languages::use(options.value(u"language"_s)); // for what is told before the settings are known
     std::unique_ptr<Engine> torrents;
@@ -177,24 +268,13 @@ static int run(int argc, char *argv[], QStringList &again)
         QString profile = options.value(u"profile"_s);
         if (const QString beside = QCoreApplication::applicationDirPath() + u"/profile"_s; profile.isEmpty() && QFileInfo(beside).isDir())
             profile = beside;
-        try
-        {
-            auto real = std::make_unique<QbtEngine>(profile, options.value(u"configuration"_s));
-            handover = std::make_unique<Handover>(real->folder());
-            memory = std::make_unique<Memory>(real->folder() + u"/window.ini"_s);
-            torrents = std::move(real);
-        }
-        catch (const AlreadyRunning &error)
-        {
-            if (Handover::give(error.folder, sources))
-                return 0;
-            qCritical("Cannot start: %s", error.what());
-#ifdef Q_OS_WIN
-            // There is no console to read it in.
-            MessageBoxW(nullptr, L"The program is already running with these settings, but does not answer.", L"Torrents", MB_ICONINFORMATION);
-#endif
-            return 1;
-        }
+        int result = 0;
+        auto real = startEngine(profile, options.value(u"configuration"_s), sources, how, result);
+        if (!real)
+            return result;
+        handover = std::make_unique<Handover>(real->folder());
+        memory = std::make_unique<Memory>(real->folder() + u"/window.ini"_s);
+        torrents = std::move(real);
     }
 #endif
     Languages::use(options.isSet(u"language"_s) ? options.value(u"language"_s) : memory->value(u"language"_s, {}).toString());
@@ -224,15 +304,21 @@ static int run(int argc, char *argv[], QStringList &again)
     // The window asks how they are to be added, or adds them at once, as it is set.
     const auto addGiven = [&]
     {
-        if (!sources.isEmpty())
-            QMetaObject::invokeMethod(window, "take", Q_ARG(QVariant, std::exchange(sources, {})));
+        for (const auto &[what, options] : std::exchange(given, {}))
+            QMetaObject::invokeMethod(window, "takeWith", Q_ARG(QVariant, what), Q_ARG(QVariant, options));
     };
     Opened opened;
     opened.take = [&](const QString &source)
     {
-        sources.append(source);
+        given.append({{source}, {}});
         if (torrents->ready())
             addGiven();
+    };
+    opened.ending = [&]
+    {
+        if (!window->property("leaving").toBool())
+            QMetaObject::invokeMethod(window, "remember");
+        window->setProperty("leaving", true);
     };
     app.installEventFilter(&opened);
     if (torrents->ready())
@@ -241,16 +327,35 @@ static int run(int argc, char *argv[], QStringList &again)
         QObject::connect(torrents.get(), &Engine::readyChanged, window, addGiven);
     if (handover)
     {
-        QObject::connect(handover.get(), &Handover::taken, window, [&](const QStringList &given)
+        QObject::connect(handover.get(), &Handover::taken, window, [&](const QStringList &sources, const QVariantMap &how)
         {
             // Not yet ready means: still loading, and then these are added with the first ones.
-            sources.append(given);
+            if (!sources.isEmpty())
+                given.append({sources, how});
             if (torrents->ready())
                 addGiven();
             if (tray)
                 tray->bringWindow();
         });
     }
+#ifdef Q_OS_UNIX
+    if (!picture)
+        onSignals(window, [window] { QMetaObject::invokeMethod(window, "quit"); });
+#endif
+#ifdef Q_OS_WIN
+    // Windows ends the program as soon as this is answered, so all has to be written in here. Nothing of the window may
+    // look at the engine after that, hence the end without any further steps.
+    QObject::connect(&app, &QGuiApplication::commitDataRequest, window, [&](QSessionManager &)
+    {
+        opened.ending();
+        const auto handle = reinterpret_cast<HWND>(window->winId());
+        ShutdownBlockReasonCreate(handle, qUtf16Printable(Start::tr("Saving the torrents…")));
+        torrents->end();
+        memory.reset();
+        ShutdownBlockReasonDestroy(handle);
+        TerminateProcess(GetCurrentProcess(), 0);
+    });
+#endif
     if (options.isSet(u"measure"_s))
     {
         QTimer::singleShot(500, window, [&] { measure(window, static_cast<Demo &>(*torrents)); QCoreApplication::quit(); });

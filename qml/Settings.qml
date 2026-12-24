@@ -101,7 +101,7 @@ LookDialog {
     }
     Row {
         width: parent.width
-        height: Math.min(470, (settings.Overlay.overlay?.height ?? 720) - 210)
+        height: Math.min(470, (settings.Overlay.overlay?.height ?? 720) - 232)
         spacing: 14
 
         ListView {
@@ -132,7 +132,7 @@ LookDialog {
                     color: name.chosen ? Look.marked : name.hovered ? Look.hover : "transparent"
                     border { width: name.chosen && names.activeFocus ? 1 : 0; color: Look.accent }
                 }
-                contentItem: Text { leftPadding: 10; text: name.text; color: Look.text; font { pixelSize: Look.textSize; weight: name.chosen ? Font.DemiBold : Font.Normal } verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
+                contentItem: Text { textFormat: Text.PlainText; leftPadding: 10; text: name.text; color: Look.text; font { pixelSize: Look.textSize; weight: name.chosen ? Font.DemiBold : Font.Normal } verticalAlignment: Text.AlignVCenter; elide: Text.ElideRight }
             }
         }
         Rectangle { width: 1; height: parent.height; color: Look.line }
@@ -176,6 +176,7 @@ LookDialog {
                 }
             }
             Text {
+                textFormat: Text.PlainText
                 visible: lines.count === 0
                 text: qsTr("Nothing found")
                 color: Look.dim

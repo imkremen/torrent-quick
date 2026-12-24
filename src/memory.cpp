@@ -5,11 +5,18 @@
 #include <QJsonDocument>
 #include <QJsonValue>
 
+using namespace Qt::Literals;
+
 Memory::Memory(const QString &file, QObject *parent)
     : QObject(parent)
 {
     if (!file.isEmpty())
+    {
         m_file = std::make_unique<QSettings>(file, QSettings::IniFormat);
+        // For later versions, should the kind of what is kept here ever change.
+        if (!m_file->contains(u"format"_s))
+            m_file->setValue(u"format"_s, 1);
+    }
 }
 
 QVariant Memory::value(const QString &name, const QVariant &usual) const

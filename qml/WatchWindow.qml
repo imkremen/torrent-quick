@@ -21,6 +21,7 @@ LookDialog {
     onAboutToShow: refresh()
 
     Text {
+        textFormat: Text.PlainText
         width: parent.width
         wrapMode: Text.Wrap
         text: qsTr("Torrent files that appear in these folders are added by themselves and then renamed or removed.")

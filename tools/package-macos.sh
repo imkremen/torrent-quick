@@ -25,6 +25,31 @@ while [ -n "$again" ]; do
 done
 find "$contents" -type l ! -exec test -e {} \; -delete
 cp LICENSE dist/macos/
+
+# Whose libraries these are, and under which licenses.
+mkdir dist/macos/licenses
+formulae=$(for library in "$contents"/Frameworks/*; do
+    for place in "$(brew --prefix)"/opt/*/lib/"$(basename "$library")"; do
+        if [ -e "$place" ]; then basename "$(dirname "$(dirname "$place")")"; fi
+    done
+done | xargs brew info --json=v2 --formula | python3 -c 'import json, sys; print("\n".join(sorted({one["name"] for one in json.load(sys.stdin)["formulae"]})))')
+{
+    echo "The program itself: https://github.com/imkremen/torrent-quick, with qBittorrent as its submodule; every release has an archive of both."
+    echo "The libraries inside come from Homebrew, not changed. Name, version, license, page and source of each:"
+    echo
+    echo "$formulae" | xargs brew info --json=v2 --formula | python3 -c '
+import json, sys
+for one in json.load(sys.stdin)["formulae"]:
+    print(one["name"], one["versions"]["stable"], one["license"], one["homepage"], one["urls"]["stable"]["url"], sep="\n    ")'
+} > dist/macos/licenses/libraries.txt
+for one in $formulae; do
+    find "$(brew --prefix "$one")/" -maxdepth 2 -type f \( -iname 'LICENSE*' -o -iname 'COPYING*' -o -iname 'NOTICE*' -o -iname 'COPYRIGHT*' \) | while IFS= read -r text; do
+        mkdir -p "dist/macos/licenses/$one"
+        cp "$text" "dist/macos/licenses/$one/"
+    done
+done
+cat dist/macos/licenses/libraries.txt
+ls dist/macos/licenses
 codesign --force --deep --sign - dist/macos/Torrents.app
 codesign --verify --deep --strict dist/macos/Torrents.app
 ln -s /Applications dist/macos/Applications

@@ -12,6 +12,6 @@ namespace TakeOver
     QVariantMap find(const QString &folder);
     /** Notes what is wanted, by the names of above and "start"; it is done at the next start, before the engine opens its files. */
     bool ask(const QVariantMap &wanted);
-    /** To be called between the settings and the session. */
-    void carryOut();
+    /** To be called between the settings and the session. Returns what went wrong. */
+    QString carryOut();
 }

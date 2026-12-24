@@ -24,9 +24,11 @@ namespace BitTorrent
 /** Another program has the same folder in use. */
 struct AlreadyRunning : std::runtime_error
 {
-    explicit AlreadyRunning(const QString &folder) : std::runtime_error("already running"), folder(folder) {}
+    AlreadyRunning(const QString &folder, const QString &computer) : std::runtime_error("already running"), folder(folder), computer(computer) {}
 
     QString folder;
+    /** The name of another computer, on which it ran or still runs: from here nobody can know. Empty for this one. */
+    QString computer;
 };
 
 /** The engine of qBittorrent. It exists once in a program, as most of its parts do. */
@@ -37,11 +39,14 @@ class QbtEngine final : public Engine
 public:
     /**
      * Keeps settings and unfinished torrents under a folder of its own, or in the usual places of the system
-     * under the name of the program. Throws AlreadyRunning when another program already uses them.
+     * under the name of the program. Throws AlreadyRunning when another program already uses them,
+     * and other std::runtime_error when they cannot be used at all.
      */
     explicit QbtEngine(const QString &profile = {}, const QString &configuration = {}, QObject *parent = nullptr);
-    /** Saves the state of all torrents, which can take some seconds. */
     ~QbtEngine() override;
+
+    /** What keeps others from the same folder. */
+    static QString lockOf(const QString &folder) { return folder + QStringLiteral("/lock"); }
 
     /** Where the settings are. */
     QString folder() const { return m_folder; }
@@ -68,6 +73,7 @@ public:
     QString madeOf() const override;
     QVariantMap connection() const override;
     void finishWith(const QString &action) override;
+    void end() override;
     void mergeTrackers() override;
     void addInside(int id) override;
     QVariantMap otherProgram(const QString &folder) const override;
@@ -145,6 +151,7 @@ private:
 
     QString m_folder;
     std::unique_ptr<QLockFile> m_lock;
+    QString m_switchOff; // shutdown or reboot, once all is written
     Adder *m_adding = nullptr;
     Host *m_host = nullptr;
     QTimer m_writing;

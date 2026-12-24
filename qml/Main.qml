@@ -38,28 +38,23 @@ ApplicationWindow {
     function askForSettings() { settings.open() }
 
     /** New torrents, from wherever: asks how to add them, unless somebody does not want to be asked. */
-    function take(sources: var) {
+    function take(sources: var) { takeWith(sources, {}) }
+    /** options are those of the command line; nothing that is typed, pasted or dropped can set them. */
+    function takeWith(sources: var, given: var) {
         const all = Array.from(sources).map(one => String(one).trim()).filter(one => one)
         if (all.length === 0)
             return
         if (engine.locked) {
-            held = held.concat(all)
+            held = held.concat([{ sources: all, options: given }])
             return
         }
-        // The command line puts its options among them.
-        const options = {}
-        const wanted = all.filter(one => {
-            if (!one.startsWith("@options:"))
-                return true
-            Object.assign(options, JSON.parse(one.slice(9)))
-            return false
-        })
+        const options = Object.assign({}, given)
         const asks = options.ask ?? memory.value("askOptions", true)
         delete options.ask
         if (asks)
-            fresh.ask(wanted, options)
+            fresh.ask(all, options)
         else
-            wanted.forEach(one => engine.add(one, options))
+            all.forEach(one => engine.add(one, options))
     }
     /** Came while the window was locked. */
     property var held: []
@@ -67,8 +62,9 @@ ApplicationWindow {
         target: window.engine
         function onLockedChanged() {
             if (!window.engine.locked) {
-                window.take(window.held)
+                const waiting = window.held
                 window.held = []
+                waiting.forEach(one => window.takeWith(one.sources, one.options))
             }
         }
         function onAllDone(action) {
@@ -85,7 +81,8 @@ ApplicationWindow {
     }
     function finishWith(action: string) {
         engine.finishWith(action)
-        if (action === "exit")
+        // Before the computer goes off all has to be written, so the engine does it last.
+        if (["exit", "shutdown", "reboot"].includes(action))
             quit()
     }
     function lockNow() {
@@ -253,7 +250,7 @@ ApplicationWindow {
             Accessible.role: Accessible.PageTab
             onClicked: window.view = name
             background: Rectangle { radius: Look.buttonRadius; color: tab.checked ? Look.marked : tab.hovered ? Look.hover : "transparent"; border { width: tab.visualFocus ? 2 : 0; color: Look.accent } }
-            contentItem: Text { id: label; text: tab.text + (tab.count > 0 ? "  " + tab.count : ""); color: tab.checked ? Look.text : Look.dim; font.pixelSize: Look.textSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+            contentItem: Text { textFormat: Text.PlainText; id: label; text: tab.text + (tab.count > 0 ? "  " + tab.count : ""); color: tab.checked ? Look.text : Look.dim; font.pixelSize: Look.textSize; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
         }
         ViewTab { visible: window.kept("showFeeds", true) || window.kept("showSearch", true); name: "torrents"; objectName: "viewTorrents"; text: qsTr("Torrents") }
         ViewTab { visible: window.kept("showFeeds", true); name: "feeds"; objectName: "viewFeeds"; text: qsTr("RSS"); count: window.engine.feeds?.unread ?? 0 }
@@ -263,6 +260,10 @@ ApplicationWindow {
             id: search
             objectName: "search"
             placeholderText: qsTr("Search")
+            Layout.fillWidth: true // gets narrow before the buttons beside it would leave a small window
+            Layout.minimumWidth: 90
+            Layout.preferredWidth: 240
+            Layout.maximumWidth: 240
             enabled: window.view !== "search"
             opacity: enabled ? 1 : 0 // keeps the tabs in their place
             onTextChanged: {
@@ -377,6 +378,7 @@ ApplicationWindow {
 
         Rectangle { width: parent.width; height: 1; color: Look.line }
         Text {
+            textFormat: Text.PlainText
             x: 20
             anchors.verticalCenter: parent.verticalCenter
             text: (window.engine.paused ? qsTr("Everything is paused") + "  ·  " : "") + qsTr("%1 shown, %2 selected").arg(window.engine.torrents.shown).arg(window.engine.selection.count)
@@ -408,9 +410,9 @@ ApplicationWindow {
             }
             Item { width: 6; height: 1 }
             Glyph { anchors.verticalCenter: parent.verticalCenter; name: "downloading"; color: Look.states[0] }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: window.engine.down; color: Look.text; font.pixelSize: Look.textSize - 1; width: 90 }
+            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: window.engine.down; color: Look.text; font.pixelSize: Look.textSize - 1; width: 90 }
             Glyph { anchors.verticalCenter: parent.verticalCenter; name: "upload"; color: Look.states[1] }
-            Text { anchors.verticalCenter: parent.verticalCenter; text: window.engine.up; color: Look.text; font.pixelSize: Look.textSize - 1; width: 80 }
+            Text { textFormat: Text.PlainText; anchors.verticalCenter: parent.verticalCenter; text: window.engine.up; color: Look.text; font.pixelSize: Look.textSize - 1; width: 80 }
         }
     }
 
@@ -530,7 +532,7 @@ ApplicationWindow {
         onAboutToShow: first.text = again.text = ""
         onOpened: first.field.forceActiveFocus()
         onAccepted: { window.engine.setPassword(first.text); first.text = again.text = "" }
-        Text { width: parent.width; wrapMode: Text.Wrap; color: Look.dim; font.pixelSize: Look.textSize - 1; text: qsTr("It keeps others from this window only. Files and settings are not hidden by it.") }
+        Text { textFormat: Text.PlainText; width: parent.width; wrapMode: Text.Wrap; color: Look.dim; font.pixelSize: Look.textSize - 1; text: qsTr("It keeps others from this window only. Files and settings are not hidden by it.") }
         NameLine { id: first; name: qsTr("New password"); field.objectName: "newPassword"; field.echoMode: TextInput.Password }
         NameLine { id: again; name: qsTr("Once more"); field.objectName: "newPasswordAgain"; field.echoMode: TextInput.Password }
     }

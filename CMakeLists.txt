@@ -86,7 +86,7 @@ endif()
 target_compile_options(window PRIVATE $<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-Wall -Wextra>)
 
 if (ENGINE)
-    qt_add_library(qbtengine STATIC src/qbtengine.h src/qbtengine.cpp src/qbtadd.cpp src/qbtmore.cpp src/takeover.h src/takeover.cpp src/adder.h src/maker.h src/maker.cpp
+    qt_add_library(qbtengine STATIC src/qbtengine.h src/qbtengine.cpp src/qbtadd.cpp src/qbtmore.cpp src/takeover.h src/takeover.cpp src/adder.h src/maker.h src/maker.cpp src/threads.h src/threads.cpp
         src/qbtsettings.cpp src/options.h src/qbtfeeds.h src/qbtfeeds.cpp src/qbtfinder.h src/qbtfinder.cpp engine/src/searchengine/searchengine.qrc src/host.h src/host.cpp
         engine/src/app/filelogger.h engine/src/app/filelogger.cpp engine/src/gui/powermanagement/inhibitor.h engine/src/gui/powermanagement/inhibitor.cpp)
     if (WIN32)

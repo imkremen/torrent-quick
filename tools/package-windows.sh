@@ -33,9 +33,22 @@ done
 
 # Whose libraries these are, and under which licenses.
 packages=$(cd "$out"; for one in *.dll; do if [ -e "$bin/$one" ]; then echo "$bin/$one"; fi; done | xargs pacman -Qqo | sort -u)
-pacman -Qi $packages | grep -E '^(Name|Version|URL|Licenses|$)' > "$out/licenses/libraries.txt"
+{
+    echo "The program itself: https://github.com/imkremen/torrent-quick, with qBittorrent as its submodule; every release has an archive of both."
+    echo "The libraries below are the packages of MSYS2, not changed. Their sources: https://repo.msys2.org/mingw/sources/"
+    echo
+} > "$out/licenses/libraries.txt"
+pacman -Qi $packages | grep -E '^(Name|Version|URL|Licenses|$)' >> "$out/licenses/libraries.txt"
 for package in $packages; do
-    folder="/ucrt64/share/licenses/${package#mingw-w64-ucrt-x86_64-}"
-    if [ -d "$folder" ]; then cp -r "$folder" "$out/licenses/"; fi
+    name=${package#mingw-w64-ucrt-x86_64-}
+    # Most lie in the folder for them, some beside their data.
+    texts=$(pacman -Qql "$package" | grep -iE '^/ucrt64/share/(licenses/.*[^/]|.*/(LICENSE|COPYING)[^/]*)$' || true)
+    if [ -z "$texts" ]; then echo "No license found for $package" >&2; exit 1; fi
+    mkdir -p "$out/licenses/$name"
+    for text in $texts; do
+        within=${text#/ucrt64/share/}
+        within=${within#licenses/}
+        cp "$text" "$out/licenses/$name/$(echo "${within#*/}" | tr / -)"
+    done
 done
 du -sh "$out"

@@ -23,6 +23,7 @@ LookDialog {
     onAccepted: again()
 
     Text {
+        textFormat: Text.PlainText
         width: parent.width
         wrapMode: Text.WrapAtWordBoundaryOrAnywhere
         color: root.any ? Look.dim : Look.text
@@ -36,6 +37,7 @@ LookDialog {
     LookCheck { id: rules; enabled: !!root.there.rules; checked: enabled; text: qsTr("Rules for downloading: %1").arg(root.there.rules ?? 0) }
     LookCheck { id: settings; enabled: !!root.there.settings; text: qsTr("Settings, except those of its window and of the web interface") }
     Text {
+        textFormat: Text.PlainText
         width: parent.width
         wrapMode: Text.Wrap
         color: Look.text

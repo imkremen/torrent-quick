@@ -36,12 +36,14 @@ jobs:
       - name: The package on its own, without the libraries it was built with
         if: ${{ !cancelled() }}
         run: |
+          export PYTHONIOENCODING=utf8
           cellar="$(brew --prefix)/Cellar"
           sudo mv "$cellar" "$cellar-away"
           dist/macos/Torrents.app/Contents/MacOS/torrent-quick --demo 300 --language uk --shot shots/package.png
           test -s shots/package.png
           codesign --verify --deep --strict dist/macos/Torrents.app
           du -sh dist/macos/Torrents.app dist/torrent-quick.dmg
+          /usr/bin/python3 test/package.py dist/macos/Torrents.app/Contents/MacOS/torrent-quick "$RUNNER_TEMP/used"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -65,6 +67,11 @@ jobs:
       - run: cmake -G Ninja -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build
       - run: ctest --test-dir build --output-on-failure --timeout 600
       - run: tools/package-windows.sh
+      - name: The package on its own, without the libraries it was built with
+        shell: pwsh
+        run: |
+          python test/package.py dist/torrent-quick/torrent-quick.exe "$env:RUNNER_TEMP/used"
+          exit $LASTEXITCODE
       - uses: actions/upload-artifact@v4
         with: { name: windows, path: dist/torrent-quick }
 
@@ -84,3 +91,22 @@ jobs:
       - run: tools/package-linux.sh
       - uses: actions/upload-artifact@v4
         with: { name: linux, path: 'dist/*.deb' }
+
+  # As somebody gets it: installed into a system that has nothing of the tools it was built with.
+  linux-package:
+    needs: linux
+    runs-on: ubuntu-latest
+    container: ubuntu:26.04
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with: { name: linux }
+      - run: |
+          apt-get update
+          DEBIAN_FRONTEND=noninteractive apt-get install -y ./*.deb
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends python3 desktop-file-utils lintian
+      - run: desktop-file-validate /usr/share/applications/torrent-quick.desktop
+      - run: lintian --fail-on none ./*.deb
+      - run: QT_QPA_PLATFORM=offscreen PYTHONIOENCODING=utf8 python3 test/package.py /usr/bin/torrent-quick /tmp/used
+      - run: QT_QPA_PLATFORM=offscreen torrent-quick --demo 300 --shot shot.png && test -s shot.png
+      - run: apt-get purge -y torrent-quick && test ! -e /usr/bin/torrent-quick

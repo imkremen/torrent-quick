@@ -39,6 +39,7 @@ Popup {
         spacing: 16
 
         Text {
+            textFormat: Text.PlainText
             width: parent.width
             text: dialog.title
             color: Look.text

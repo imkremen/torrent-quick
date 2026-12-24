@@ -2,11 +2,13 @@
 
 #include <QAbstractItemModelTester>
 #include <QAccessible>
+#include <QDirIterator>
 #include <QQmlApplicationEngine>
 #include <QQmlProperty>
 #include <QQuickItem>
 #include <QQuickStyle>
 #include <QQuickWindow>
+#include <QRegularExpression>
 #include <QSignalSpy>
 #include <QXmlStreamReader>
 #include <QtTest>
@@ -38,6 +40,8 @@ class TestWindow final : public QObject
     QQuickWindow *m_window = nullptr;
     QQuickItem *m_table = nullptr;
     QQuickItem *m_header = nullptr;
+    QString m_look = u"fluent"_s;
+    QString m_scheme = u"dark"_s;
     static constexpr int rowHeight = 30;
 
     QPoint cell(const int row, const int x = 60) const
@@ -77,7 +81,7 @@ class TestWindow final : public QObject
     void openWindow()
     {
         m_engine = std::make_unique<QQmlApplicationEngine>();
-        m_engine->setInitialProperties({{u"engine"_s, QVariant::fromValue<Engine *>(m_demo.get())}, {u"memory"_s, QVariant::fromValue(m_memory.get())}, {u"desktop"_s, QVariant::fromValue(&m_desktop)}, {u"look"_s, u"fluent"_s}, {u"scheme"_s, u"dark"_s}});
+        m_engine->setInitialProperties({{u"engine"_s, QVariant::fromValue<Engine *>(m_demo.get())}, {u"memory"_s, QVariant::fromValue(m_memory.get())}, {u"desktop"_s, QVariant::fromValue(&m_desktop)}, {u"look"_s, m_look}, {u"scheme"_s, m_scheme}});
         m_engine->loadFromModule("TorrentQuick", "Main");
         QVERIFY(!m_engine->rootObjects().isEmpty());
         m_window = qobject_cast<QQuickWindow *>(m_engine->rootObjects().first());
@@ -894,6 +898,47 @@ private slots:
         }
     }
 
+    /** Torrents and pages are named by strangers. */
+    void namesAreShownAsTheyAre()
+    {
+        QDirIterator files {u":/qt/qml/TorrentQuick/qml"_s, {u"*.qml"_s}};
+        int seen = 0;
+        while (files.hasNext())
+        {
+            QFile file {files.next()};
+            QVERIFY(file.open(QFile::ReadOnly));
+            const QString text = QString::fromUtf8(file.readAll());
+            static const QRegularExpression start {uR"((?<![\w.])Text\s*\{)"_s};
+            for (const QRegularExpressionMatch &match : start.globalMatch(text))
+            {
+                // Without it Qt looks whether the text could be HTML, and would even load pictures for it.
+                qsizetype end = match.capturedEnd();
+                for (int depth = 1; depth > 0; ++end)
+                    depth += text.at(end) == u'{' ? 1 : text.at(end) == u'}' ? -1 : 0;
+                const int line = int(text.first(match.capturedStart()).count(u'\n')) + 1;
+                QVERIFY2(QStringView(text).sliced(match.capturedEnd(), end - match.capturedEnd()).contains(u"textFormat:"), qPrintable(u"%1:%2"_s.arg(file.fileName()).arg(line)));
+                ++seen;
+            }
+        }
+        QVERIFY(seen > 50);
+    }
+
+    /** What is pasted must not be able to say how torrents are added. */
+    void pastedTextSetsNoOptions()
+    {
+        QObject *adding = m_window->findChild<QObject *>(u"addWindow"_s);
+        const QString trick = u"@options:{\"ask\":false,\"folder\":\"C:/elsewhere\"}"_s;
+        QMetaObject::invokeMethod(m_window, "take", Q_ARG(QVariant, (QStringList {u"magnet:?xt=urn:btih:tricky"_s, trick})));
+        QTRY_VERIFY(adding->property("opened").toBool());
+        QMetaObject::invokeMethod(adding, "close");
+        QTRY_VERIFY(!adding->property("visible").toBool());
+        // While the command line can.
+        const int before = m_demo->torrents()->rowCount();
+        QMetaObject::invokeMethod(m_window, "takeWith", Q_ARG(QVariant, QStringList {u"magnet:?xt=urn:btih:wanted"_s}), Q_ARG(QVariant, (QVariantMap {{u"ask"_s, false}})));
+        QTRY_COMPARE(m_demo->torrents()->rowCount(), before + 1);
+        QVERIFY(!adding->property("visible").toBool());
+    }
+
     void theWindowIsLocked()
     {
         // Without a password there is nothing to lock with, so it is asked for first.
@@ -1091,6 +1136,135 @@ private slots:
     }
 
     /** What a screen reader could not name. */
+    void everythingFits_data()
+    {
+        QTest::addColumn<QString>("look");
+        QTest::addColumn<QString>("scheme");
+        QTest::addColumn<QString>("language");
+        QTest::addColumn<QSize>("size");
+        for (const auto *look : {"fluent", "mac", "plain"})
+        {
+            for (const auto *scheme : {"dark", "light"})
+            {
+                // The colours change nothing of the places; both are for looking at by eye.
+                if (scheme == "light"_L1 && !qEnvironmentVariableIsSet("TORRENT_QUICK_SHOTS"))
+                    continue;
+                for (const auto *language : {"en", "uk"})
+                {
+                    for (const QSize size : {QSize(1100, 700), QSize(640, 400)})
+                        QTest::addRow("%s-%s-%s-%d", look, scheme, language, size.width()) << QString::fromLatin1(look) << QString::fromLatin1(scheme) << QString::fromLatin1(language) << size;
+                }
+            }
+        }
+    }
+    /** Every window in every look and language, also as small as it gets: no words cut off, nothing beside the window, nothing too pale to read. */
+    void everythingFits()
+    {
+        QFETCH(QString, look);
+        QFETCH(QString, scheme);
+        QFETCH(QString, language);
+        QFETCH(QSize, size);
+        cleanup();
+        m_look = look;
+        m_scheme = scheme;
+        Languages::use(language);
+        const auto back = qScopeGuard([this] { m_look = u"fluent"_s; m_scheme = u"dark"_s; Languages::use(u"en"_s); });
+        init();
+        m_window->resize(size);
+        m_demo->selection()->click(2, false, false);
+        QTest::qWait(150);
+
+        QStringList wrong;
+        const auto check = [&](const QString &where)
+        {
+            const QString folder = qEnvironmentVariable("TORRENT_QUICK_SHOTS");
+            if (!folder.isEmpty())
+                m_window->grabWindow().save(folder + u"/%1-%2-%3-%4-%5.png"_s.arg(where, look, scheme, language).arg(size.width()));
+            QList<QQuickItem *> open {m_window->contentItem()};
+            while (!open.isEmpty())
+            {
+                QQuickItem *item = open.takeFirst();
+                if (!item->isVisible() || item->opacity() < 0.05)
+                    continue;
+                open.append(item->childItems());
+                if (item->inherits("QQuickAbstractButton") || item->inherits("QQuickTextField"))
+                {
+                    // It is in the way of nobody and can be reached: whole inside of all that cuts, unless that scrolls.
+                    const QRectF place = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+                    QRectF room {0, 0, qreal(size.width()), qreal(size.height())};
+                    bool scrolls = false;
+                    bool title = false; // of a table that can be moved sideways
+                    for (QQuickItem *over = item->parentItem(); over; over = over->parentItem())
+                    {
+                        title = title || QByteArrayView(over->metaObject()->className()).startsWith("InfoTable");
+                        if (over->inherits("QQuickFlickable") && over->property("contentHeight").toReal() > over->height() + 1)
+                            scrolls = true;
+                        if (over->clip() || over->inherits("QQuickPopupItem"))
+                            room &= over->mapRectToScene(QRectF(0, 0, over->width(), over->height()));
+                    }
+                    if (!title && (place.left() < room.left() - 1 || place.right() > room.right() + 1 || (!scrolls && (place.top() < room.top() - 1 || place.bottom() > room.bottom() + 1))))
+                        wrong.append(u"%1: the button or field \"%2\" is cut: %3 to %4 in %5 to %6"_s.arg(where, item->property("text").toString() + item->objectName()).arg(place.left()).arg(place.right()).arg(room.left()).arg(room.right()));
+                }
+                const QString text = item->inherits("QQuickText") ? item->property("text").toString() : QString();
+                if (text.trimmed().isEmpty() || item->width() <= 0)
+                    continue;
+                // What scrolls may be cut by its edge, and lists shorten long names; but words of the program have to be read whole.
+                QRectF seen = item->mapRectToScene(QRectF(0, 0, item->width(), item->height()));
+                bool scrolls = false;
+                bool listed = false;
+                for (QQuickItem *over = item->parentItem(); over; over = over->parentItem())
+                {
+                    scrolls = scrolls || over->inherits("QQuickFlickable") || over->clip();
+                    listed = listed || over->inherits("QQuickListView") || over->inherits("QQuickTableView");
+                }
+                const auto say = [&](const QString &what) { wrong.append(u"%1: \"%2\" %3"_s.arg(where, text.left(70), what)); };
+                listed = listed || text.contains(name(2)); // names of torrents are as long as they are
+                if (!listed && item->property("truncated").toBool())
+                    say(u"is cut to %1"_s.arg(item->width()));
+                if (!listed && !item->property("truncated").toBool() && item->property("contentWidth").toReal() > item->width() + 1.5)
+                    say(u"is %1 wide in %2"_s.arg(item->property("contentWidth").toReal()).arg(item->width()));
+                if (!scrolls && !QRectF(-1, -1, size.width() + 2, size.height() + 2).contains(seen))
+                    say(u"lies outside: %1,%2 %3x%4"_s.arg(seen.x()).arg(seen.y()).arg(seen.width()).arg(seen.height()));
+            }
+        };
+        check(u"main"_s);
+        for (const QString &one : {u"viewFeeds"_s, u"viewSearch"_s})
+            QVERIFY(find(one));
+        for (const QString &name : {u"settings"_s, u"journal"_s, u"takingOver"_s, u"finishing"_s, u"password"_s, u"adding"_s, u"makeWindow"_s, u"watchWindow"_s, u"limitsWindow"_s, u"categoryDialog"_s, u"rulesWindow"_s, u"statistics"_s, u"program"_s, u"sure"_s, u"addWindow"_s, u"feedDialog"_s})
+        {
+            QObject *dialog = m_window->findChild<QObject *>(name);
+            QVERIFY2(dialog, qPrintable(name));
+            QMetaObject::invokeMethod(dialog, "open");
+            QTRY_VERIFY(dialog->property("opened").toBool());
+            QTest::qWait(60);
+            const auto *body = qobject_cast<QQuickItem *>(dialog->property("contentItem").value<QObject *>());
+            const QRectF place = body->mapRectToScene(QRectF(0, 0, body->width(), body->height()));
+            if (!QRectF(0, 0, size.width(), size.height()).contains(place))
+                wrong.append(u"%1 is larger than the window: %2,%3 %4x%5"_s.arg(name).arg(place.x()).arg(place.y()).arg(place.width()).arg(place.height()));
+            if (name == u"settings")
+            {
+                const int pages = dialog->property("pages").toList().size();
+                for (int page = 0; page < pages; ++page)
+                {
+                    dialog->setProperty("page", page);
+                    QTest::qWait(60);
+                    check(u"settings%1"_s.arg(page));
+                }
+            }
+            check(name);
+            QMetaObject::invokeMethod(dialog, "close");
+            QTRY_VERIFY(!dialog->property("visible").toBool());
+        }
+        for (const QString &view : {u"viewFeeds"_s, u"viewSearch"_s})
+        {
+            QMetaObject::invokeMethod(find(view), "click");
+            QTest::qWait(100);
+            check(view);
+        }
+        wrong.removeDuplicates();
+        QVERIFY2(wrong.isEmpty(), qPrintable(u'\n' + wrong.join(u'\n')));
+    }
+
     void everythingHasAName()
     {
         QStringList nameless;
@@ -1358,8 +1532,10 @@ private slots:
         QSignalSpy taken {&running, &Handover::taken};
         for (const QStringList &one : {sources, QStringList()})
         {
-            auto given = std::async(std::launch::async, [&] { return Handover::give(folder.path(), one); });
+            const QVariantMap options {{u"category"_s, u"Кіно"_s}, {u"ask"_s, false}};
+            auto given = std::async(std::launch::async, [&] { return Handover::give(folder.path(), one, options); });
             QTRY_COMPARE(taken.count(), 1);
+            QCOMPARE(taken.first().at(1).toMap(), options);
             QCOMPARE(taken.takeFirst().first().toStringList(), one);
             QVERIFY(given.get());
         }

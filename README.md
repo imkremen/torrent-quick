@@ -68,13 +68,13 @@ puts new texts into a file for translators; Qt Linguist opens it. Another langua
 - `src/filemodel` — the files of a torrent as a tree
 - `src/rowselection` — selection of whole rows
 - `qml/Look.qml` — all colours and measures of the three looks
-- `test/tst_window` uses the window with mouse and keyboard; `test/tst_engine` downloads from a second client over 127.0.0.1
+- `test/tst_window` uses the window with mouse and keyboard, in every look, language and size; `test/tst_engine` downloads from a second client over 127.0.0.1; `test/package.py` uses a finished package by its command line and web interface, also when it is killed, the system ends or its files are spoiled
 
 ## Not done or not known
 
 - What is still missing next to qBittorrent is listed in [PLAN.md](PLAN.md).
 - On macOS it is built and tested only on the machines of GitHub; nobody has used it on a Mac yet. The Windows program is not signed and has no installer.
 - Other clients see it as qBittorrent, since the engine says so.
-- When the program is killed or the system ends it by a signal, the last progress is not saved at once; torrents are then checked again.
+- When the program is killed, the progress of up to the last hour is not saved; what was downloaded since then is downloaded again. The setting “Save the state every” makes that shorter. Ending it, logging out and switching off save everything.
 
 License: GPL-3.0-or-later. The icons are the ones of qbittorrent-themes.

@@ -596,7 +596,7 @@ private slots:
         const QString magnet = u"magnet:?xt=urn:btih:1234567890123456789012345678901234567890&dn=Show.S01E02"_s;
         QByteArray body = R"(<?xml version="1.0"?><rss version="2.0"><channel><title>My site</title>)";
         for (const QString &title : {u"Show S01E02 720p"_s, u"Show S01E02 1080p"_s, u"Something else"_s})
-            body += u"<item><title>%1</title><guid>%1</guid><link>https://example.org/%2</link><description>&lt;b&gt;Text&lt;/b&gt;&lt;img src='http://127.0.0.1:%3/p.png'&gt;</description><enclosure type=\"application/x-bittorrent\" url=\"%4\"/></item>"_s
+            body += u"<item><title>%1</title><guid>%1</guid><link>https://example.org/%2</link><description>&lt;b&gt;Text&lt;/b&gt;&lt;img src='http://127.0.0.1:%3/p.png'&gt;&lt;img src=http://127.0.0.1:%3/q.png&gt;&lt;p background=http://127.0.0.1:%3/r.png&gt;</description><enclosure type=\"application/x-bittorrent\" url=\"%4\"/></item>"_s
                 .arg(title).arg(title.size()).arg(site.serverPort()).arg(magnet.toHtmlEscaped()).toUtf8();
         body += "</channel></rss>";
         QStringList asked;
@@ -629,8 +629,8 @@ private slots:
             QCOMPARE(articles.size(), 3);
             const QString id = articles.first().toMap().value(u"id"_s).toString();
             const QVariantMap article = feeds.article(id);
-            QVERIFY(article.value(u"text"_s).toString().contains(u"<b>Text</b>") && !article.value(u"text"_s).toString().contains(u"img"));
-            QCOMPARE(article.value(u"pictures"_s).toInt(), 1);
+            QVERIFY(article.value(u"text"_s).toString().contains(u"<b>Text</b>") && !article.value(u"text"_s).toString().contains(u"img") && !article.value(u"text"_s).toString().contains(u"background"));
+            QCOMPARE(article.value(u"pictures"_s).toInt(), 2);
             QVERIFY(!asked.contains(u"/p.png"_s));
             QSignalSpy pictured {&feeds, &Feeds::pictured};
             feeds.askForPictures(id);
