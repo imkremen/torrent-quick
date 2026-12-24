@@ -58,6 +58,19 @@ namespace
     }
 }
 
+QString QbtEngine::folderOf(const QString &profile, const QString &configuration)
+{
+    // In the way of qBittorrent's Profile, which stays as it was first asked for.
+    const QString more = configuration.isEmpty() ? QString() : u'_' + configuration;
+    if (!profile.isEmpty())
+        return profile + u'/' + QCoreApplication::applicationName() + more + u"/config"_s;
+#ifdef Q_OS_WIN
+    return QStandardPaths::writableLocation(QStandardPaths::AppDataLocation) + more;
+#else
+    return QStandardPaths::writableLocation(QStandardPaths::AppConfigLocation) + more;
+#endif
+}
+
 QbtEngine::QbtEngine(const QString &profile, const QString &configuration, QObject *parent)
     : QbtEngine(new QbtList, profile, configuration, parent)
 {

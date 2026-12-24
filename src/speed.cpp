@@ -52,9 +52,10 @@ void SpeedGraph::setLog(SpeedLog *log)
 
 double SpeedGraph::roundSpeed(const double speed)
 {
-    double unit = 1024;
+    const bool bits = TorrentModel::bits();
+    double unit = bits ? 125 : 1024; // a kbit, in bytes
     while (speed > unit * 1000)
-        unit *= 1024;
+        unit *= bits ? 1000 : 1024;
     const double digits = std::pow(10, std::floor(std::log10(std::max(1.0, speed / unit))));
     for (const double step : {1.0, 2.0, 5.0, 10.0})
     {

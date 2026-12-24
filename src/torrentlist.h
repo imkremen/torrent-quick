@@ -87,6 +87,8 @@ public:
     Q_INVOKABLE virtual void exportTo(const QString &folder) = 0;
     /** A line for each: name, hash or magnet. */
     Q_INVOKABLE void copy(const QString &what) const;
+    /** How large the selected torrents are together, or all that are shown; and how much of it is there. */
+    Q_INVOKABLE QString sizeOf(bool selected) const;
     /**
      * Trackers, peers (address:port) or webSeeds, one on a line. Returns what is wrong; then nothing was added. An empty line
      * begins the next tier of trackers.

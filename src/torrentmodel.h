@@ -17,7 +17,7 @@ class TorrentModel : public QAbstractTableModel
     QML_ELEMENT
     QML_UNCREATABLE("Comes with the engine")
     Q_PROPERTY(int filter READ filter WRITE setFilter NOTIFY filterChanged)
-    /** Empty: any; "=": those without one; "=name": those with this one. */
+    /** Empty: any; "=": those without one; "=name": those with this one. Several, one on a line, are those with any of them. */
     Q_PROPERTY(QString category READ category WRITE setCategory NOTIFY filterChanged)
     Q_PROPERTY(QString tag READ tag WRITE setTag NOTIFY filterChanged)
     /** As above, or "!" and the number of a Torrent::Trouble. */
@@ -35,6 +35,8 @@ class TorrentModel : public QAbstractTableModel
     /** Zeros are shown (0), left out (1), or left out for stopped torrents (2). */
     Q_PROPERTY(int hideZero MEMBER m_hideZero NOTIFY hideZeroChanged)
     Q_PROPERTY(int shown READ shown NOTIFY shownChanged)
+    /** Speeds in kbit/s and so on, as those who sell connections count; sizes stay in bytes. The same for the whole program. */
+    Q_PROPERTY(bool bits READ bits WRITE setBits NOTIFY bitsChanged)
 
 public:
     enum Column { Name, Size, Progress, Status, Seeds, Peers, Down, Up, Eta, Ratio, Category, Added
@@ -76,6 +78,8 @@ public:
     void setHiddenColumns(const QList<int> &hidden);
     void setColumnOrder(const QList<int> &order);
     int shown() const { return int(m_rows.size()); }
+    static bool bits() { return s_bits; }
+    void setBits(bool bits);
 
     /** Orders by a column; the second time the other way round. */
     Q_INVOKABLE void orderBy(int column);
@@ -92,7 +96,9 @@ public:
     static QString bytes(qint64 count);
     /** Rounded down: 100 % must mean that nothing is missing. */
     static QString percent(double progress);
+    /** Nothing when nothing moves. */
     static QString speed(qint64 perSecond);
+    static QString rate(qint64 perSecond);
     static QString stateName(Torrent::State state);
     static qint64 secondsLeft(const Torrent &torrent);
     static QString duration(qint64 seconds);
@@ -101,6 +107,7 @@ public:
 
 signals:
     void hideZeroChanged();
+    void bitsChanged();
     void filterChanged();
     void searchChanged();
     void orderChanged();
@@ -109,6 +116,7 @@ signals:
     void shownChanged();
 
 private:
+    static inline bool s_bits = false;
     int m_hideZero = 0;
     struct Row
     {

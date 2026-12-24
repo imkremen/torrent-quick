@@ -28,14 +28,47 @@ ListView {
     function groupOf(line: var): var {
         return ({ category: engine.list.categories, tag: engine.list.tags, tracker: engine.list.trackers })[line?.kind]?.[line.at]
     }
-    /** Shows only what the line stands for; for a group that is chosen already, everything again. */
-    function choose(index: int) {
+    function filtersOf(kind: string): var {
+        return (engine.list.torrents[kind] ?? "").split("\n").filter(one => one)
+    }
+    /** Shows only what the line stands for; for a group that is chosen already, everything again. With Ctrl a group comes to the others or goes, with Shift all up to it come. */
+    function choose(index: int, modifiers: int) {
+        const from = currentIndex
         currentIndex = index
         const line = lines[index]
         if (line.kind === "state")
             engine.list.torrents.filter = line.at
         else if (line.kind !== "heading")
-            engine.list.torrents[line.kind] = engine.list.torrents[line.kind] === groupOf(line).filter ? "" : groupOf(line).filter
+            engine.list.torrents[line.kind] = togetherWith(line, index, from, modifiers).join("\n")
+    }
+    function togetherWith(line: var, index: int, from: int, modifiers: int): var {
+        const one = groupOf(line).filter, now = filtersOf(line.kind)
+        if (modifiers & Qt.ShiftModifier && lines[from]?.kind === line.kind)
+            return lines.slice(Math.min(from, index), Math.max(from, index) + 1).map(each => groupOf(each).filter)
+        if (modifiers & Qt.ControlModifier)
+            return now.includes(one) ? now.filter(each => each !== one) : now.concat(one)
+        return now.length === 1 && now[0] === one ? [] : [one]
+    }
+
+    /** The line that torrents are being carried over, or -1: a category, none, or a tag. */
+    property int over: -1
+    function lineAt(place: point): int {
+        if (!visible || place.x < 0 || place.x > width || place.y < 0 || place.y > height)
+            return -1
+        // Near an edge the list goes on.
+        const by = place.y < 24 ? -10 : place.y > height - 24 ? 10 : 0
+        if (by && interactive)
+            contentY = Math.max(originY, Math.min(originY + contentHeight - height, contentY + by))
+        const index = indexAt(place.x, place.y + contentY)
+        return index >= 0 && (lines[index].kind === "category" || (lines[index].kind === "tag" && groupOf(lines[index]).name)) ? index : -1
+    }
+    function drop() {
+        const line = lines[over], group = groupOf(line)
+        over = -1
+        if (line?.kind === "category")
+            engine.list.setCategory(group.name)
+        else if (group)
+            engine.list.setTag(group.name, true)
     }
     function step(by: int) {
         let next = currentIndex + by
@@ -78,7 +111,7 @@ ListView {
             if (line.kind === "heading")
                 wanted(line.at, "")
             else
-                choose(currentIndex)
+                choose(currentIndex, event.modifiers)
         } else {
             return
         }
@@ -95,7 +128,7 @@ ListView {
         readonly property var group: filters.groupOf(line)
         readonly property string name: group?.name ?? ""
         readonly property int number: (kind === "state" ? filters.engine.list.counts[line.at] : group?.count) ?? 0
-        readonly property bool chosen: kind === "state" ? filters.engine.list.torrents.filter === line.at : !!group && filters.engine.list.torrents[kind] === group.filter
+        readonly property bool chosen: kind === "state" ? filters.engine.list.torrents.filter === line.at : !!group && filters.filtersOf(kind).includes(group.filter)
         readonly property var none: ({ category: [qsTr("No category")], tag: [qsTr("No tag")], tracker: [qsTr("No tracker"), qsTr("With an error"), qsTr("Not reached"), qsTr("With a warning")] })
 
         width: ListView.view.width - (filters.interactive ? 12 : 0) // beside the scroll bar
@@ -105,7 +138,7 @@ ListView {
             : kind === "state" ? filters.names[line.at] : name || (none[kind]?.[line.at] ?? "")
         Accessible.name: text
         Accessible.role: heading ? Accessible.Heading : Accessible.Button
-        onClicked: if (!heading) filters.choose(index)
+        onClicked: if (!heading) filters.choose(index, Hands.modifiers())
 
         TapHandler {
             acceptedButtons: Qt.RightButton
@@ -120,7 +153,7 @@ ListView {
         background: Rectangle {
             radius: Look.radius
             color: item.heading ? "transparent" : item.chosen ? Look.marked : item.down ? Look.pressed : item.hovered ? Look.hover : "transparent"
-            border.width: item.ListView.isCurrentItem && filters.activeFocus && Look.keys ? 2 : 0
+            border.width: filters.over === item.index || (item.ListView.isCurrentItem && filters.activeFocus && Look.keys) ? 2 : 0
             border.color: Look.accent
 
             Rectangle {

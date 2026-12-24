@@ -1441,6 +1441,10 @@
             <translation>Позначити файл або правило</translation>
         </message>
         <message>
+            <source>Several categories, tags or trackers at once; with the mouse %1click</source>
+            <translation>Кілька категорій, міток чи трекерів одразу; мишею — %1натискання</translation>
+        </message>
+        <message>
             <source>Titles of columns</source>
             <translation>Заголовки стовпців</translation>
         </message>
@@ -1941,6 +1945,10 @@
         <message>
             <source>DHT: %1</source>
             <translation>DHT: %1</translation>
+        </message>
+        <message>
+            <source>Connections: %1</source>
+            <translation>Зʼєднання: %1</translation>
         </message>
         <message>
             <source>%1 free</source>
@@ -4032,6 +4040,17 @@
         </message>
     </context>
     <context>
+        <name>Rate</name>
+        <message>
+            <source>KiB/s</source>
+            <translation>КіБ/с</translation>
+        </message>
+        <message>
+            <source>kbit/s</source>
+            <translation>кбіт/с</translation>
+        </message>
+    </context>
+    <context>
         <name>RulesWindow</name>
         <message>
             <source>A whole number is needed</source>
@@ -4278,6 +4297,18 @@
         <message>
             <source>dark</source>
             <translation>темні</translation>
+        </message>
+        <message>
+            <source>Size of text and everything else</source>
+            <translation>Розмір тексту й усього іншого</translation>
+        </message>
+        <message>
+            <source>Speeds and their limits in bits, as those who sell connections count</source>
+            <translation>Швидкість та її обмеження в бітах, як рахують провайдери</translation>
+        </message>
+        <message>
+            <source>Mbit/s in place of MiB/s; sizes stay in bytes</source>
+            <translation>Мбіт/с замість МіБ/с; розміри лишаються в байтах</translation>
         </message>
         <message>
             <source>Speeds in the title of the window</source>
@@ -4673,6 +4704,10 @@
     <context>
         <name>TorrentList</name>
         <message>
+            <source>%1 of %2</source>
+            <translation>%1 з %2</translation>
+        </message>
+        <message>
             <source>This is not there yet: %1</source>
             <translation>Цього ще немає: %1</translation>
         </message>
@@ -5023,6 +5058,18 @@
             <translation>ПіБ</translation>
         </message>
         <message>
+            <source>%1 kbit/s</source>
+            <translation>%1 кбіт/с</translation>
+        </message>
+        <message>
+            <source>%1 Mbit/s</source>
+            <translation>%1 Мбіт/с</translation>
+        </message>
+        <message>
+            <source>%1 Gbit/s</source>
+            <translation>%1 Гбіт/с</translation>
+        </message>
+        <message>
             <source>Downloading</source>
             <translation>Завантаження</translation>
         </message>
@@ -5116,6 +5163,10 @@
         <message>
             <source>No torrents here</source>
             <translation>Тут торентів немає</translation>
+        </message>
+        <message>
+            <source>Torrents: %1</source>
+            <translation>Торенти: %1</translation>
         </message>
     </context>
     <context>

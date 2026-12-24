@@ -11,7 +11,7 @@ find_package(Qt6 6.10 REQUIRED COMPONENTS Network Quick QuickControls2 Svg Test 
 qt_standard_project_setup(REQUIRES 6.10)
 
 file(GLOB icons RELATIVE ${CMAKE_CURRENT_SOURCE_DIR} CONFIGURE_DEPENDS icons/*.svg)
-set_source_files_properties(qml/Look.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
+set_source_files_properties(qml/Look.qml qml/Rate.qml PROPERTIES QT_QML_SINGLETON_TYPE TRUE)
 
 # The engine: src/base of qBittorrent, as it is, without its windows.
 option(ENGINE "Build with the engine of qBittorrent; without it there are only made-up torrents" ON)
@@ -50,7 +50,7 @@ qt_add_qml_module(window
         src/torrentlist.h src/torrentlist.cpp src/adding.h src/adding.cpp src/engine.h src/engine.cpp
         src/demolist.h src/demolist.cpp src/demoadding.h src/demoadding.cpp src/demo.h src/demo.cpp src/demoparts.h src/demoparts.cpp
     QML_FILES
-        qml/Look.qml qml/Main.qml qml/Glyph.qml qml/ToolAction.qml qml/SearchBox.qml
+        qml/Look.qml qml/Rate.qml qml/Main.qml qml/Glyph.qml qml/ToolAction.qml qml/SearchBox.qml
         qml/Filters.qml qml/TorrentTable.qml qml/Details.qml qml/Bar.qml qml/LookMenu.qml qml/LookMenuItem.qml
         qml/LookDialog.qml qml/LookButton.qml qml/LookCheck.qml
         qml/LookField.qml qml/Tick.qml qml/Files.qml qml/Settings.qml qml/SettingRow.qml qml/SettingsLine.qml

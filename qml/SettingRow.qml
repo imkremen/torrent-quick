@@ -16,17 +16,20 @@ Column {
 
     readonly property int nameWidth: Math.min(250, width * 0.44)
 
+    readonly property string hint: Rate.words(setting.hint ?? "")
+    readonly property bool speed: (setting.hint ?? "").startsWith(Rate.kib)
+
     // Numbers are typed in the way of the language: 1,5 as well as 1.5.
     function numberOf(text: string): var {
         const trimmed = text.trim().replace(",", ".")
-        return trimmed === "" ? (setting.optional ? -1 : NaN) : Number(trimmed)
+        return trimmed === "" ? (setting.optional ? -1 : NaN) : speed ? Rate.read(Number(trimmed)) : Number(trimmed)
     }
     function textOf(value: var): string {
         if (setting.kind !== "number" && setting.kind !== "real")
             return value ?? ""
         if (Number.isNaN(value))
             return ""
-        return setting.optional && !(value >= 0) ? "" : String(Math.round(value * 1000) / 1000).replace(".", Qt.locale().decimalPoint)
+        return setting.optional && !(value >= 0) ? "" : String(Math.round((speed ? Rate.shown(value) : value) * 1000) / 1000).replace(".", Qt.locale().decimalPoint)
     }
 
     opacity: usable ? 1 : 0.45
@@ -42,7 +45,7 @@ Column {
         visible: !!text && ["switch", "lines", "text", "secret", "folder", "file", "choice"].includes(row.setting.kind)
         x: row.setting.kind === "switch" ? 28 : row.setting.kind === "lines" ? 0 : row.nameWidth + 8
         width: parent.width - x
-        text: row.setting.hint ?? ""
+        text: row.hint
         color: Look.dim
         font.pixelSize: Look.textSize - 1
         wrapMode: Text.Wrap
@@ -84,15 +87,15 @@ Column {
                 horizontalAlignment: parent.counts ? Text.AlignRight : Text.AlignLeft
                 placeholderText: row.setting.optional ? qsTr("none") : ""
                 spoken: row.setting.name
-                note: row.setting.hint ?? ""
+                note: row.hint
                 // Also what a test or a program for people who cannot see puts here.
-                onTextChanged: if (text !== row.textOf(row.value)) row.edited(row.setting.key, parent.counts ? row.numberOf(text) : text)
+                onTextChanged: if (text !== row.textOf(row.value) || parent.counts && row.numberOf(text) !== row.value) row.edited(row.setting.key, parent.counts ? row.numberOf(text) : text)
             }
             Text {
                 textFormat: Text.PlainText
                 visible: parent.counts || row.setting.kind === "time"
                 anchors { left: input.right; leftMargin: 10; right: parent.right; verticalCenter: parent.verticalCenter }
-                text: row.setting.hint ?? ""
+                text: row.hint
                 color: Look.dim
                 font.pixelSize: Look.textSize - 1
                 wrapMode: Text.Wrap

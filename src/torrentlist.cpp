@@ -31,9 +31,9 @@ TorrentList::TorrentList(QObject *parent)
     });
 }
 
-QString TorrentList::down() const { return TorrentModel::tr("%1/s").arg(TorrentModel::bytes(m_down)); }
+QString TorrentList::down() const { return TorrentModel::rate(m_down); }
 
-QString TorrentList::up() const { return TorrentModel::tr("%1/s").arg(TorrentModel::bytes(m_up)); }
+QString TorrentList::up() const { return TorrentModel::rate(m_up); }
 
 void TorrentList::show(const QList<Torrent> &torrents)
 {
@@ -185,15 +185,43 @@ void TorrentList::countGroups(const QList<Torrent> &torrents)
     // A filter by something that is gone would show nothing for ever.
     const auto gone = [](const QString &filter, const QVariantList &all)
     {
-        return filter.size() > 1 && std::ranges::none_of(all, [&](const QVariant &one) { return one.toMap().value(u"name"_s).toString() == QStringView(filter).sliced(1); });
+        return filter.size() > 1 && filter.startsWith(u'=') && std::ranges::none_of(all, [&](const QVariant &one) { return one.toMap().value(u"name"_s).toString() == QStringView(filter).sliced(1); });
     };
-    if (gone(m_model.category(), m_categories))
-        m_model.setCategory({});
-    if (m_model.tracker().startsWith(u'=') && gone(m_model.tracker(), m_trackers))
-        m_model.setTracker({});
-    if (gone(m_model.tag(), m_tags))
-        m_model.setTag({});
+    const auto left = [&](const QString &filters, const QVariantList &all)
+    {
+        QStringList lines = filters.split(u'\n');
+        lines.removeIf([&](const QString &one) { return gone(one, all); });
+        return lines.join(u'\n');
+    };
+    m_model.setCategory(left(m_model.category(), m_categories));
+    m_model.setTracker(left(m_model.tracker(), m_trackers));
+    m_model.setTag(left(m_model.tag(), m_tags));
     emit groupsChanged();
+}
+
+QString TorrentList::sizeOf(const bool selected) const
+{
+    qint64 whole = 0;
+    qint64 there = 0;
+    const auto add = [&](const int row)
+    {
+        const Torrent &torrent = m_model.at(row);
+        whole += torrent.size;
+        there += qint64(double(torrent.size) * torrent.progress);
+    };
+    if (selected)
+    {
+        for (const QModelIndex &index : m_selection.selectedRows())
+            add(index.row());
+    }
+    else
+    {
+        for (int row = 0; row < m_model.rowCount(); ++row)
+            add(row);
+    }
+    const QString all = TorrentModel::bytes(whole);
+    const QString now = TorrentModel::bytes(there);
+    return now == all ? all : tr("%1 of %2").arg(now, all);
 }
 
 void TorrentList::copy(const QString &what) const

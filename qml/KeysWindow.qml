@@ -30,7 +30,8 @@ LookDialog {
             ["Delete", qsTr("Remove")],
             ["F2", qsTr("Rename")],
             ["← →", qsTr("Close and open folders, or scroll")],
-            [qsTr("Space"), qsTr("Tick a file or a rule")]
+            [qsTr("Space"), qsTr("Tick a file or a rule")],
+            [control + qsTr("Space"), qsTr("Several categories, tags or trackers at once; with the mouse %1click").arg(control)]
         ]],
         [qsTr("Titles of columns"), [
             ["Enter", qsTr("Order by it; once more the other way round")],

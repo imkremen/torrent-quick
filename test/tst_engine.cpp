@@ -85,6 +85,8 @@ class TestEngine final : public QObject
     std::unique_ptr<QbtEngine> start()
     {
         auto engine = std::make_unique<QbtEngine>(m_profile);
+        if (QbtEngine::folderOf(m_profile, {}) != engine->folder())
+            qFatal("the folder is not where it is looked for before there is an engine");
         if (!engine->ready())
             QSignalSpy(engine.get(), &Engine::readyChanged).wait(10'000);
         return engine;

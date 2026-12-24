@@ -32,6 +32,8 @@ LookDialog {
         return [
             line(look, "language", "choice", qsTr("Language"), "", { choices: desktop.languages(), hint: qsTr("After the next start") }),
             line(look, "scheme", "choice", qsTr("Colours"), "", { choices: [{ value: "", text: qsTr("as the system") }, { value: "light", text: qsTr("light") }, { value: "dark", text: qsTr("dark") }] }),
+            line(look, "scale", "choice", qsTr("Size of text and everything else"), 100, { choices: [80, 90, 100, 110, 125, 150, 175, 200].map(one => ({ value: one, text: one + " %" })), hint: qsTr("After the next start") }),
+            line(look, "bits", "switch", qsTr("Speeds and their limits in bits, as those who sell connections count"), false, { hint: qsTr("Mbit/s in place of MiB/s; sizes stay in bytes") }),
             line(look, "titleSpeed", "switch", qsTr("Speeds in the title of the window"), false),
             line(look, "freeSpace", "switch", qsTr("Free room on the disk at the foot of the window"), false),
             line(look, "ownAddress", "switch", qsTr("Own address at the foot of the window"), false),

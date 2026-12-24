@@ -150,11 +150,14 @@ ApplicationWindow {
         memory.setValue("details", { page: details.page, height: Math.round(details.SplitView.preferredHeight), period: details.speedPeriod, shown: Array.from(details.speedShown) })
         memory.setValue("articleHeight", news.readerHeight())
         if (visibility === Window.Windowed)
-            memory.setValue("place", { x: x, y: y, width: width, height: height, maximized: false })
+            memory.setValue("place", { x: x, y: y, width: width, height: height, maximized: false, scale: scale })
         else if (visibility === Window.Maximized)
             memory.setValue("place", Object.assign({}, memory.value("place", {}), { maximized: true }))
     }
+    /** The size of everything this start has; another one in the settings is for the next. */
+    property int scale: 100
     function restore() {
+        scale = memory.value("scale", 100)
         table.setLayout(memory.value("table"))
         const kept = memory.value("details")
         // Version 0.1 kept two heights, of which this one was for most pages.
@@ -175,6 +178,10 @@ ApplicationWindow {
                 x = place.x
                 y = place.y
             }
+        }
+        if ((place?.scale ?? 100) !== scale && Screen.desktopAvailableWidth > 0) { // everything is larger now, but not the screen
+            width = Math.max(minimumWidth, Math.min(width, Screen.desktopAvailableWidth))
+            height = Math.max(minimumHeight, Math.min(height, Screen.desktopAvailableHeight - 40))
         }
         const startAs = memory.value("startAs", 0)
         if ((startAs === 2 || hidden) && memory.value("tray", true) && trayThere)
@@ -212,6 +219,8 @@ ApplicationWindow {
     title: kept("titleSpeed", false) ? qsTr("↓ %1  ↑ %2 – Torrents").arg(engine.list.down).arg(engine.list.up) : qsTr("Torrents")
     color: backdrop && Look.name === "fluent" ? "transparent" : Look.window
 
+    Binding { target: window.engine.list.torrents; property: "bits"; value: window.kept("bits", false) }
+    Binding { target: Rate; property: "bits"; value: window.kept("bits", false) }
     Binding { target: window.engine.list.torrents; property: "hideZero"; value: window.kept("hideZero", 0) }
 
     Component.onCompleted: {
@@ -382,6 +391,9 @@ ApplicationWindow {
                 stripes: window.kept("stripes", true)
                 colourful: window.kept("stateColours", true)
                 onMenuWanted: actions.openAt(table.markOfCurrent)
+                onCarried: place => filters.over = place ? filters.lineAt(filters.mapFromItem(table, place.x, place.y)) : -1
+                onDropped: filters.drop()
+                target: filters.over >= 0
                 onDoubleClicked: window.doubleClicked()
             }
             Details {
@@ -405,7 +417,17 @@ ApplicationWindow {
             textFormat: Text.PlainText
             anchors { left: parent.left; leftMargin: 20; right: facts.left; rightMargin: 10; verticalCenter: parent.verticalCenter }
             elide: Text.ElideRight
-            text: (window.engine.paused ? qsTr("Everything is paused") + "  ·  " : "") + qsTr("%1 shown, %2 selected").arg(window.engine.list.torrents.shown).arg(window.engine.list.selection.count)
+            id: about
+            /** With the size of what is selected, or else of all that is shown, when there is room for it. */
+            function told(sizes: bool): string {
+                const list = window.engine.list, selected = list.selection.count, shown = list.torrents.shown
+                const counted = (count, which) => sizes && count > 0 && which === selected > 0 ? count + " (" + list.sizeOf(which) + ")" : String(count)
+                return (window.engine.paused ? qsTr("Everything is paused") + "  ·  " : "") + qsTr("%1 shown, %2 selected").arg(counted(shown, false)).arg(counted(selected, true))
+            }
+            // Read again with every update, as the speeds are.
+            TextMetrics { id: full; font: about.font; text: window.engine.list.down, window.engine.list.selection.revision, about.told(true) }
+            text: full.advanceWidth + 2 <= width ? full.text : told(false)
+            objectName: "statusText"
             color: Look.dim
             font.pixelSize: Look.textSize - 1
         }
@@ -418,7 +440,7 @@ ApplicationWindow {
                 objectName: "connection"
                 readonly property var now: window.engine.list.down, window.engine.connection()
                 visible: window.engine.ready
-                text: [now.state === 0 ? qsTr("Not connected") : now.state === 1 ? qsTr("Not reachable from outside") : "", now.nodes >= 0 ? qsTr("DHT: %1").arg(now.nodes) : ""].filter(one => one).join("  ·  ")
+                text: [now.state === 0 ? qsTr("Not connected") : now.state === 1 ? qsTr("Not reachable from outside") : "", now.nodes >= 0 ? qsTr("DHT: %1").arg(now.nodes) : "", status.width > 860 ? qsTr("Connections: %1").arg(now.peers) : ""].filter(one => one).join("  ·  ")
             }
             // Read again with every update, as the speeds are.
             Fact { visible: status.width > 940 && window.kept("ownAddress", false) && !!text; text: window.engine.list.down, window.engine.ownAddress() }

@@ -1345,6 +1345,178 @@ private slots:
         QCOMPARE(m_demo->settings().value(u"port"_s).toInt(), 7100);
     }
 
+    void speedsAndLimitsCanBeInBits()
+    {
+        const auto back = qScopeGuard([&] { m_demo->list()->torrents()->setBits(false); });
+        QCOMPARE(TorrentModel::rate(1024 * 1024), u"1.0 MiB/s"_s);
+        m_memory->setValue(u"bits"_s, true);
+        QTRY_VERIFY(TorrentModel::bits());
+        QCOMPARE(TorrentModel::rate(0), u"0.0 kbit/s"_s);
+        QCOMPARE(TorrentModel::rate(125'000), u"1.0 Mbit/s"_s);
+        QCOMPARE(TorrentModel::rate(125'000'000), u"1.0 Gbit/s"_s);
+        QCOMPARE(TorrentModel::bytes(1024 * 1024), u"1.0 MiB"_s);
+        QCOMPARE(SpeedGraph::roundSpeed(1'100'000), 1'250'000.0); // 10 Mbit/s
+        QVERIFY(m_demo->list()->down().endsWith(u"bit/s"_s));
+
+        // A limit is typed in kbit and kept in KiB; one that nobody touches stays as it is.
+        m_demo->list()->selection()->click(0, false, false);
+        QObject *window = m_window->findChild<QObject *>(u"limitsWindow"_s);
+        const auto put = [&](const QString &text)
+        {
+            QMetaObject::invokeMethod(window, "open");
+            QTRY_VERIFY(window->property("opened").toBool());
+            if (!text.isEmpty())
+                find(u"torrentDown"_s)->setProperty("text", text);
+            shot(u"bits-limits"_s);
+            find<QQuickItem>(u"torrentDown"_s)->forceActiveFocus();
+            QTest::keyClick(m_window, Qt::Key_Return);
+            QTRY_VERIFY(!window->property("visible").toBool());
+        };
+        put(u"8000"_s);
+        QCOMPARE(m_demo->list()->limitsOfSelected().value(u"downLimit"_s).toInt(), 977);
+        put({});
+        QCOMPARE(find(u"torrentDown"_s)->property("text").toString(), u"8000"_s);
+        QCOMPARE(m_demo->list()->limitsOfSelected().value(u"downLimit"_s).toInt(), 977);
+        shot(u"bits"_s);
+        m_memory->setValue(u"bits"_s, false);
+        QTRY_VERIFY(!TorrentModel::bits());
+    }
+
+    void sizesAreSummedUp()
+    {
+        auto *torrents = m_demo->list()->torrents();
+        qint64 whole = torrents->at(0).size + torrents->at(2).size;
+        m_demo->list()->selection()->click(0, false, false);
+        m_demo->list()->selection()->click(2, true, false);
+        const QString size = m_demo->list()->sizeOf(true);
+        QVERIFY2(size.endsWith(TorrentModel::bytes(whole)), qPrintable(size));
+        QTRY_VERIFY(find(u"statusText"_s)->property("text").toString().contains(u"2 ("_s + size));
+        m_demo->list()->selection()->clearSelection();
+        QTRY_VERIFY(find(u"statusText"_s)->property("text").toString().contains(u"500 ("_s + m_demo->list()->sizeOf(false)));
+    }
+
+    void severalGroupsAtOnce()
+    {
+        auto *torrents = m_demo->list()->torrents();
+        auto *side = find<QQuickItem>(u"filters"_s);
+        const auto lineOf = [&](const QString &kind, const int at)
+        {
+            const QVariantList lines = side->property("lines").toList();
+            for (int i = 0; i < lines.size(); ++i)
+            {
+                if (lines.at(i).toMap().value(u"kind"_s) == kind && lines.at(i).toMap().value(u"at"_s).toInt() == at)
+                    return i;
+            }
+            return -1;
+        };
+        const auto click = [&](const QString &kind, const int at, const Qt::KeyboardModifiers modifiers = {})
+        {
+            const int line = lineOf(kind, at);
+            QMetaObject::invokeMethod(side, "positionViewAtIndex", Q_ARG(int, line), Q_ARG(int, 4));
+            QQuickItem *item = nullptr;
+            QMetaObject::invokeMethod(side, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, line));
+            QVERIFY(item);
+            QTest::mouseClick(m_window, Qt::LeftButton, modifiers, item->mapToScene(QPointF(60, item->height() / 2)).toPoint());
+        };
+        const auto countOf = [&](const QVariantList &groups, const int at) { return groups.at(at).toMap().value(u"count"_s).toInt(); };
+        const QVariantList categories = m_demo->list()->categories();
+        click(u"category"_s, 1);
+        QCOMPARE(torrents->shown(), countOf(categories, 1));
+        click(u"category"_s, 3, Qt::ControlModifier);
+        QCOMPARE(torrents->shown(), countOf(categories, 1) + countOf(categories, 3));
+        shot(u"several-groups"_s);
+        click(u"category"_s, 1, Qt::ControlModifier);
+        QCOMPARE(torrents->shown(), countOf(categories, 3));
+        click(u"category"_s, 3, Qt::ShiftModifier); // from the last one that was clicked
+        QCOMPARE(torrents->shown(), countOf(categories, 1) + countOf(categories, 2) + countOf(categories, 3));
+        click(u"category"_s, 2);
+        QCOMPARE(torrents->shown(), countOf(categories, 2));
+        click(u"category"_s, 2);
+        QCOMPARE(torrents->shown(), 500);
+
+        // By keys, and one that is gone leaves the other.
+        side->forceActiveFocus(Qt::TabFocusReason);
+        QTest::keyClick(m_window, Qt::Key_Space);
+        QTest::keyClick(m_window, Qt::Key_Down);
+        QTest::keyClick(m_window, Qt::Key_Space, Qt::ControlModifier);
+        QCOMPARE(torrents->category().count(u'\n'), 1);
+        const int left = countOf(m_demo->list()->categories(), 3);
+        m_demo->list()->removeCategory(categories.at(2).toMap().value(u"name"_s).toString());
+        QTRY_COMPARE(torrents->shown(), left);
+    }
+
+    void torrentsAreCarriedToGroups()
+    {
+        auto *list = m_demo->list();
+        auto *side = find<QQuickItem>(u"filters"_s);
+        const auto placeOf = [&](const QString &kind, const int at)
+        {
+            const QVariantList lines = side->property("lines").toList();
+            for (int i = 0; i < lines.size(); ++i)
+            {
+                if (lines.at(i).toMap().value(u"kind"_s) != kind || lines.at(i).toMap().value(u"at"_s).toInt() != at)
+                    continue;
+                QMetaObject::invokeMethod(side, "positionViewAtIndex", Q_ARG(int, i), Q_ARG(int, 1));
+                QQuickItem *item = nullptr;
+                QMetaObject::invokeMethod(side, "itemAtIndex", Q_RETURN_ARG(QQuickItem *, item), Q_ARG(int, i));
+                if (item)
+                    return item->mapToScene(QPointF(60, item->height() / 2)).toPoint();
+            }
+            return QPoint();
+        };
+        auto *table = find<QQuickItem>(u"table"_s);
+        const auto rowPlace = [&](const int row) { return table->mapToScene(QPointF(120, 15 + row * 30)).toPoint(); };
+        const auto carry = [&](const QPoint from, const QPoint to, const bool drop = true)
+        {
+            QTest::mousePress(m_window, Qt::LeftButton, {}, from);
+            for (int i = 1; i <= 8; ++i)
+                QTest::mouseMove(m_window, from + (to - from) * i / 8);
+            if (drop)
+                QTest::mouseRelease(m_window, Qt::LeftButton, {}, to);
+        };
+        const auto names = [&](const int id) { const auto *torrents = list->torrents(); return torrents->at(torrents->rowOf(id)); };
+
+        // Three selected ones to a category.
+        list->selection()->click(1, false, false);
+        list->selection()->click(3, false, true);
+        const QList<int> ids {list->torrents()->at(1).id, list->torrents()->at(2).id, list->torrents()->at(3).id};
+        const QString category = list->categories().at(2).toMap().value(u"name"_s).toString();
+        const QPoint goal = placeOf(u"category"_s, 2);
+        carry(rowPlace(2), goal, false);
+        QTest::qWait(30);
+        shot(u"carried"_s);
+        QCOMPARE(side->property("over").toInt() >= 0, true);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, goal);
+        for (const int id : ids)
+            QTRY_COMPARE(names(id).category, category);
+        QCOMPARE(list->selection()->count(), 3);
+
+        // One that was not selected before, to a tag.
+        const int single = list->torrents()->at(6).id;
+        const QString tag = list->tags().at(2).toMap().value(u"name"_s).toString();
+        carry(rowPlace(6), placeOf(u"tag"_s, 2));
+        QTRY_VERIFY(names(single).tags.contains(tag));
+        QCOMPARE(list->selection()->count(), 1);
+
+        // Beside a group, or given up, nothing happens.
+        const QString before = names(single).category;
+        carry(rowPlace(6), rowPlace(1) + QPoint(300, 0));
+        QCOMPARE(list->selection()->count(), 1);
+        carry(rowPlace(6), placeOf(u"category"_s, 1), false);
+        QTest::keyClick(m_window, Qt::Key_Escape);
+        QTest::mouseRelease(m_window, Qt::LeftButton, {}, placeOf(u"category"_s, 1));
+        QTest::qWait(50);
+        QCOMPARE(names(single).category, before);
+
+        // A click on one of several leaves only that one; up and down still selects.
+        list->selection()->click(1, false, false);
+        list->selection()->click(3, false, true);
+        QTest::mouseClick(m_window, Qt::LeftButton, {}, rowPlace(2));
+        QCOMPARE(selected(), QList<int> {2});
+        carry(rowPlace(5), rowPlace(7));
+        QCOMPARE(selected(), (QList<int> {5, 6, 7}));
+    }
+
     void speedsOfADayAreKept()
     {
         SpeedLog log;

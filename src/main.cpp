@@ -179,25 +179,9 @@ namespace
     }
 }
 
-/** Everything is closed and written when it returns. again: what to start then. */
-static int run(int argc, char *argv[], QStringList &again)
+/** What can be told on the command line. */
+static void describe(QCommandLineParser &options)
 {
-#ifdef WITH_ENGINE
-    // This very program, started by itself.
-    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == Maker::option)
-    {
-        QCoreApplication app {argc, argv};
-        Maker::run(app.arguments().at(2));
-    }
-#endif
-    Backdrop::prepare();
-    QApplication app {argc, argv}; // for the icon in the tray; the window needs no widgets
-    QGuiApplication::setApplicationName(u"torrent-quick"_s);
-    QGuiApplication::setApplicationVersion(QStringLiteral(TORRENT_QUICK_VERSION));
-    // The controls are drawn by our own files, over the plainest style there is.
-    QQuickStyle::setStyle(u"Basic"_s);
-
-    QCommandLineParser options;
     options.setApplicationDescription(u"A torrent client in Qt Quick."_s);
     options.addHelpOption();
     options.addVersionOption();
@@ -219,6 +203,62 @@ static int run(int argc, char *argv[], QStringList &again)
         {u"shot"_s, u"Save a picture of the window and quit."_s, u"file"_s},
         {u"measure"_s, u"Measure the speed of the list and quit."_s}});
     options.addPositionalArgument(u"torrents"_s, u"Torrent files, magnet links or addresses to add."_s, u"[torrents...]"_s);
+}
+
+#ifdef WITH_ENGINE
+/** As with qBittorrent: a folder "profile" beside the program makes it portable. */
+static QString profileOf(const QCommandLineParser &options)
+{
+    const QString beside = QCoreApplication::applicationDirPath() + u"/profile"_s;
+    const QString given = options.value(u"profile"_s);
+    return given.isEmpty() && QFileInfo(beside).isDir() ? beside : given;
+}
+#endif
+
+/** Qt takes the size of everything from the environment only, before there is an application. */
+static void setScale([[maybe_unused]] int argc, [[maybe_unused]] char *argv[])
+{
+#ifdef WITH_ENGINE
+    if (qEnvironmentVariableIsSet("QT_SCALE_FACTOR"))
+        return;
+    const QCoreApplication early {argc, argv}; // to read the command line and to know the folders
+    QCommandLineParser options;
+    describe(options);
+    if (!options.parse(QCoreApplication::arguments()) || options.isSet(u"demo"_s))
+        return;
+    const QString file = QbtEngine::folderOf(profileOf(options), options.value(u"configuration"_s)) + u"/window.ini"_s;
+    if (!QFileInfo::exists(file))
+        return;
+    const int percent = Memory(file).value(u"scale"_s, 100).toInt();
+    if (percent != 100 && percent >= 50 && percent <= 300)
+        qputenv("QT_SCALE_FACTOR", QByteArray::number(percent / 100.0));
+#endif
+}
+
+/** Everything is closed and written when it returns. again: what to start then. */
+static int run(int argc, char *argv[], QStringList &again)
+{
+#ifdef WITH_ENGINE
+    // This very program, started by itself.
+    if (argc == 3 && QString::fromLocal8Bit(argv[1]) == Maker::option)
+    {
+        QCoreApplication app {argc, argv};
+        Maker::run(app.arguments().at(2));
+    }
+#endif
+    Backdrop::prepare();
+    QCoreApplication::setApplicationName(u"torrent-quick"_s);
+    const bool scaledByOthers = qEnvironmentVariableIsSet("QT_SCALE_FACTOR");
+    setScale(argc, argv);
+    QApplication app {argc, argv}; // for the icon in the tray; the window needs no widgets
+    if (!scaledByOthers)
+        qunsetenv("QT_SCALE_FACTOR"); // the programs that are started from here have their own size
+    QGuiApplication::setApplicationVersion(QStringLiteral(TORRENT_QUICK_VERSION));
+    // The controls are drawn by our own files, over the plainest style there is.
+    QQuickStyle::setStyle(u"Basic"_s);
+
+    QCommandLineParser options;
+    describe(options);
     options.process(app);
 
     // Another program, already running, may have another folder as its current one.
@@ -264,12 +304,8 @@ static int run(int argc, char *argv[], QStringList &again)
 #ifdef WITH_ENGINE
     else
     {
-        // As with qBittorrent: a folder "profile" beside the program makes it portable.
-        QString profile = options.value(u"profile"_s);
-        if (const QString beside = QCoreApplication::applicationDirPath() + u"/profile"_s; profile.isEmpty() && QFileInfo(beside).isDir())
-            profile = beside;
         int result = 0;
-        auto real = startEngine(profile, options.value(u"configuration"_s), sources, how, result);
+        auto real = startEngine(profileOf(options), options.value(u"configuration"_s), sources, how, result);
         if (!real)
             return result;
         handover = std::make_unique<Handover>(real->folder());

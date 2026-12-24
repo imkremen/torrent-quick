@@ -24,7 +24,7 @@ public:
     QVariantList journal(const QString &kind) const override;
     QVariantList statistics() const override;
     QString madeOf() const override { return QStringLiteral("Qt %1").arg(QString::fromLatin1(qVersion())); }
-    QVariantMap connection() const override { return {{QStringLiteral("state"), 2}, {QStringLiteral("nodes"), -1}}; }
+    QVariantMap connection() const override { return {{QStringLiteral("state"), 2}, {QStringLiteral("nodes"), -1}, {QStringLiteral("peers"), 137}}; }
     QString freeSpace() const override { return QStringLiteral("123 GiB"); }
     QString ownAddress() const override { return QStringLiteral("192.0.2.7"); }
     bool isLocked() const override { return m_locked; }

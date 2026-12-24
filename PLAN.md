@@ -31,9 +31,17 @@ There, as in qBittorrent, unless something is said:
 - **Desktop**: start with the computer, open files and links, stay awake, sleep or switch off when done, letters, programs started for torrents, portable folder `profile`, second start
 - **Command line**: `--profile`, `--configuration`, `--save-path`, `--category`, `--add-stopped`, `--skip-hash-check`, `--sequential`, `--first-and-last`, `--skip-dialog`
 
+Beyond qBittorrent, from what people ask for most in its issues:
+
+- **Speeds in bits**, with their limits typed in kbit/s too; the engine keeps KiB/s
+- **Size of the selected or the shown torrents** and the number of connections in the bar below
+- **Several categories, tags or trackers at once**, with Ctrl and Shift
+- **Carrying torrents onto a category or tag** with the mouse
+- **Size of text and everything else**, for the whole window at once, so that rows and icons go along
+
 Missing:
 
-- Languages of the window other than English and Ukrainian. Each needs one `i18n/torrent-quick_*.ts`; the texts are new, so those of qBittorrent do not fit.
+- Languages of the window that qBittorrent has and `i18n` does not. Each needs one `i18n/torrent-quick_*.ts`; the texts are new, so those of qBittorrent do not fit.
 - Installer for Windows. NSIS would do, which has to be downloaded first.
 - Signed programs for Windows and macOS: both need a certificate that costs money.
 - Choice of another icon for the tray, and speeds drawn into it

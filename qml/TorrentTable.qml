@@ -473,11 +473,34 @@ FocusScope {
             objectName: "pointer"
 
             property int row: -1
+            // Moved up or down from a row that was not selected, the mouse selects more of them; otherwise it carries the selected ones along.
+            property point start
+            property bool alone: false // whether a click without a move leaves only this row
+            property bool held: false // whether the row was selected before
+            property bool settled: false
+            property bool carried: false
 
             anchors { fill: parent; rightMargin: 12; bottomMargin: 12 }
             hoverEnabled: true
+            cursorShape: !root.carrying ? Qt.ArrowCursor : root.target ? Qt.DragMoveCursor : Qt.ForbiddenCursor
             acceptedButtons: Qt.LeftButton | Qt.RightButton
             onPositionChanged: mouse => {
+                if (pressedButtons & Qt.LeftButton && !settled) {
+                    const [x, y] = [Math.abs(mouse.x - start.x), Math.abs(mouse.y - start.y)]
+                    if (Math.max(x, y) < Application.styleHints.startDragDistance)
+                        return
+                    settled = true
+                    root.carrying = root.selection.contains(root.rowAt(start.y)) && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier)) && (held || x > y)
+                    carried = root.carrying
+                }
+                if (pressedButtons & Qt.LeftButton && carried && !root.carrying)
+                    return // given up with Escape
+                if (root.carrying) {
+                    row = -1
+                    load.at = mapToItem(null, mouse.x, mouse.y)
+                    root.carried(mapToItem(root, mouse.x, mouse.y))
+                    return
+                }
                 row = root.rowAt(mouse.y)
                 if (pressedButtons & Qt.LeftButton && row >= 0 && row !== root.selection.currentRow) {
                     root.selection.click(row, false, true)
@@ -488,11 +511,30 @@ FocusScope {
             onPressed: mouse => {
                 root.forceActiveFocus()
                 const row = root.rowAt(mouse.y)
+                start = Qt.point(mouse.x, mouse.y)
+                settled = mouse.button !== Qt.LeftButton || row < 0
+                carried = false
+                held = row >= 0 && root.selection.contains(row)
+                alone = held && root.selection.count > 1 && mouse.button === Qt.LeftButton && !(mouse.modifiers & (Qt.ControlModifier | Qt.ShiftModifier))
+                if (alone)
+                    return // they may be about to be carried
                 if (mouse.button === Qt.RightButton)
                     root.selection.press(row)
                 else
                     root.selection.click(row, mouse.modifiers & Qt.ControlModifier, mouse.modifiers & Qt.ShiftModifier)
             }
+            onReleased: mouse => {
+                if (root.carrying) {
+                    root.carrying = false
+                    if (root.target)
+                        root.dropped()
+                } else if (alone && !settled) {
+                    root.selection.click(root.rowAt(start.y), false, false)
+                }
+                settled = true
+                alone = false
+            }
+            onCanceled: { root.carried(null); root.carrying = false }
             onDoubleClicked: mouse => { if (mouse.button === Qt.LeftButton && root.rowAt(mouse.y) >= 0) root.doubleClicked() }
             onClicked: mouse => {
                 if (mouse.button === Qt.RightButton && root.selection.count > 0)
@@ -514,7 +556,41 @@ FocusScope {
         }
     }
 
+    /** The selected torrents are on their way with the mouse; the place is one of this item, or nothing when they are not. */
+    signal carried(place: var)
+    signal dropped()
+    property bool carrying: false
+    /** Whether they can be dropped where they are. */
+    property bool target: false
+    Rectangle {
+        parent: root.Overlay.overlay
+        id: load
+        property point at
+        visible: root.carrying
+        x: Math.min(at.x + 14, (parent?.width ?? 0) - width)
+        y: Math.min(at.y + 10, (parent?.height ?? 0) - height)
+        width: number.implicitWidth + 20
+        height: Look.row
+        radius: Look.radius
+        color: Look.raised
+        border { width: 1; color: root.target ? Look.accent : Look.line }
+        Text {
+            id: number
+            textFormat: Text.PlainText
+            anchors.centerIn: parent
+            text: qsTr("Torrents: %1").arg(root.selection.count)
+            color: Look.text
+            font.pixelSize: Look.textSize
+        }
+    }
+
     Keys.onPressed: event => {
+        if (event.key === Qt.Key_Escape && carrying) {
+            carried(null)
+            carrying = false
+            event.accepted = true
+            return
+        }
         const page = Math.max(1, Math.floor(area.height / Look.row) - 1)
         const steps = { [Qt.Key_Up]: -1, [Qt.Key_Down]: 1, [Qt.Key_PageUp]: -page, [Qt.Key_PageDown]: page, [Qt.Key_Home]: -table.rows, [Qt.Key_End]: table.rows }
         if (event.key in steps && event.modifiers & Qt.ControlModifier) {

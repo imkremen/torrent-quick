@@ -16,6 +16,8 @@ class Hands : public QObject
 public:
     explicit Hands(QObject *parent = nullptr) : QObject(parent) { qGuiApp->installEventFilter(this); }
     bool keys() const { return m_keys; }
+    /** Those held down now, which the click of a button does not tell. */
+    Q_INVOKABLE static int modifiers() { return int(QGuiApplication::keyboardModifiers()); }
 
 signals:
     void keysChanged();

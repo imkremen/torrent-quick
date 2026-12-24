@@ -22,8 +22,8 @@ Column {
         trust.checked = options.trust ?? false
         sequential.checked = options.sequential ?? false
         firstLast.checked = options.firstLast ?? false
-        down.text = options.downLimit || ""
-        up.text = options.upLimit || ""
+        down.text = Rate.shown(options.downLimit) || ""
+        up.text = Rate.shown(options.upLimit) || ""
         limits.put(options.limits ?? {})
         if (!usual)
             followCategory()
@@ -34,9 +34,9 @@ Column {
             managed: managed.value, start: start.value, top: top.value, stopAt: stopAt.value, layout: layoutLine.value, unfinished: unfinished.value, unfinishedFolder: unfinishedFolder.text.trim()
         }
         if (Number(down.text) > 0)
-            options.downLimit = Math.round(Number(down.text))
+            options.downLimit = Math.round(Rate.read(Number(down.text)))
         if (Number(up.text) > 0)
-            options.upLimit = Math.round(Number(up.text))
+            options.upLimit = Math.round(Rate.read(Number(up.text)))
         for (const name in options) {
             if (options[name] === undefined)
                 delete options[name]
@@ -120,8 +120,8 @@ Column {
         visible: false
         width: parent.width
         spacing: 8
-        SettingsLine { id: down; name: qsTr("Download, at most"); hint: qsTr("KiB/s; empty means no limit") }
-        SettingsLine { id: up; name: qsTr("Upload, at most"); hint: qsTr("KiB/s; empty means no limit") }
+        SettingsLine { id: down; objectName: "addDown"; name: qsTr("Download, at most"); hint: Rate.words(qsTr("KiB/s; empty means no limit")) }
+        SettingsLine { id: up; name: qsTr("Upload, at most"); hint: Rate.words(qsTr("KiB/s; empty means no limit")) }
         ShareLimits { id: limits; width: parent.width }
     }
 }

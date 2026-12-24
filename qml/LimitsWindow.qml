@@ -11,7 +11,7 @@ LookDialog {
     function changed(): var {
         const now = {
             folder: folder.text.trim(), unfinishedFolder: unfinishedFolder.text.trim(), managed: managed.value, comment: comment.text,
-            downLimit: Math.round(Number(down.text)), upLimit: Math.round(Number(up.text)), dht: dht.value, pex: pex.value, lsd: lsd.value
+            downLimit: Math.round(Rate.read(Number(down.text))), upLimit: Math.round(Rate.read(Number(up.text))), dht: dht.value, pex: pex.value, lsd: lsd.value
         }
         const result = {}
         for (const name in now) {
@@ -35,8 +35,8 @@ LookDialog {
         managed.value = now.managed
         folder.text = now.folder ?? ""
         unfinishedFolder.text = now.unfinishedFolder ?? ""
-        down.text = now.downLimit ?? ""
-        up.text = now.upLimit ?? ""
+        down.text = Rate.shown(now.downLimit) ?? ""
+        up.text = Rate.shown(now.upLimit) ?? ""
         dht.value = now.dht
         pex.value = now.pex
         lsd.value = now.lsd
@@ -53,8 +53,8 @@ LookDialog {
     ChoiceLine { id: managed; name: qsTr("Folder"); choices: root.mixed("managed", [{ value: false, text: qsTr("the one below") }, { value: true, text: qsTr("the one of the category") }]) }
     FolderLine { id: folder; name: qsTr("Folder"); enabled: !managed.value; placeholderText: qsTr("They differ") }
     FolderLine { id: unfinishedFolder; name: qsTr("Folder until finished"); enabled: !managed.value; placeholderText: qsTr("Until finished: the same folder") }
-    SettingsLine { id: down; field.objectName: "torrentDown"; name: qsTr("Download, at most"); hint: root.before.downLimit === undefined ? qsTr("KiB/s; they differ") : qsTr("KiB/s; 0 means no limit") }
-    SettingsLine { id: up; name: qsTr("Upload, at most"); hint: root.before.upLimit === undefined ? qsTr("KiB/s; they differ") : qsTr("KiB/s; 0 means no limit") }
+    SettingsLine { id: down; field.objectName: "torrentDown"; name: qsTr("Download, at most"); hint: Rate.words(root.before.downLimit === undefined ? qsTr("KiB/s; they differ") : qsTr("KiB/s; 0 means no limit")) }
+    SettingsLine { id: up; name: qsTr("Upload, at most"); hint: Rate.words(root.before.upLimit === undefined ? qsTr("KiB/s; they differ") : qsTr("KiB/s; 0 means no limit")) }
     Heading { text: root.before.limits === undefined ? qsTr("Seeding (it differs; a change is for all)") : qsTr("Seeding") }
     ShareLimits { id: limits; width: parent.width }
     Heading { text: qsTr("Finding peers") }

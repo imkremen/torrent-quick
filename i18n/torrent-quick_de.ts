@@ -1441,6 +1441,10 @@
             <translation>Datei oder Regel ankreuzen</translation>
         </message>
         <message>
+            <source>Several categories, tags or trackers at once; with the mouse %1click</source>
+            <translation>Mehrere Kategorien, Label oder Tracker zugleich; mit der Maus %1Klick</translation>
+        </message>
+        <message>
             <source>Titles of columns</source>
             <translation>Spaltentitel</translation>
         </message>
@@ -1941,6 +1945,10 @@
         <message>
             <source>DHT: %1</source>
             <translation>DHT: %1</translation>
+        </message>
+        <message>
+            <source>Connections: %1</source>
+            <translation>Verbindungen: %1</translation>
         </message>
         <message>
             <source>%1 free</source>
@@ -4032,6 +4040,17 @@
         </message>
     </context>
     <context>
+        <name>Rate</name>
+        <message>
+            <source>KiB/s</source>
+            <translation>KiB/s</translation>
+        </message>
+        <message>
+            <source>kbit/s</source>
+            <translation>kbit/s</translation>
+        </message>
+    </context>
+    <context>
         <name>RulesWindow</name>
         <message>
             <source>A whole number is needed</source>
@@ -4278,6 +4297,18 @@
         <message>
             <source>dark</source>
             <translation>dunkel</translation>
+        </message>
+        <message>
+            <source>Size of text and everything else</source>
+            <translation>Größe von Text und allem anderen</translation>
+        </message>
+        <message>
+            <source>Speeds and their limits in bits, as those who sell connections count</source>
+            <translation>Geschwindigkeiten und ihre Grenzen in Bit, wie die Anbieter rechnen</translation>
+        </message>
+        <message>
+            <source>Mbit/s in place of MiB/s; sizes stay in bytes</source>
+            <translation>Mbit/s statt MiB/s; Größen bleiben in Byte</translation>
         </message>
         <message>
             <source>Speeds in the title of the window</source>
@@ -4673,6 +4704,10 @@
     <context>
         <name>TorrentList</name>
         <message>
+            <source>%1 of %2</source>
+            <translation>%1 von %2</translation>
+        </message>
+        <message>
             <source>This is not there yet: %1</source>
             <translation>Das gibt es hier noch nicht: %1</translation>
         </message>
@@ -5023,6 +5058,18 @@
             <translation>PiB</translation>
         </message>
         <message>
+            <source>%1 kbit/s</source>
+            <translation>%1 kbit/s</translation>
+        </message>
+        <message>
+            <source>%1 Mbit/s</source>
+            <translation>%1 Mbit/s</translation>
+        </message>
+        <message>
+            <source>%1 Gbit/s</source>
+            <translation>%1 Gbit/s</translation>
+        </message>
+        <message>
             <source>Downloading</source>
             <translation>Wird geladen</translation>
         </message>
@@ -5116,6 +5163,10 @@
         <message>
             <source>No torrents here</source>
             <translation>Hier sind keine Torrents</translation>
+        </message>
+        <message>
+            <source>Torrents: %1</source>
+            <translation>Torrents: %1</translation>
         </message>
     </context>
     <context>

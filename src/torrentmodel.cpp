@@ -421,13 +421,33 @@ bool TorrentModel::passes(const Torrent &torrent, const int filter)
     }
 }
 
+namespace
+{
+    /** Whether one of the lines passes; without any everything does. */
+    template <typename Passes>
+    bool any(const QString &lines, Passes passes)
+    {
+        if (lines.isEmpty())
+            return true;
+        for (const QStringView one : QStringTokenizer(lines, u'\n'))
+        {
+            if (passes(one))
+                return true;
+        }
+        return false;
+    }
+}
+
 bool TorrentModel::accepts(const Torrent &torrent) const
 {
     return passes(torrent, m_filter)
-        && (m_category.isEmpty() || torrent.category == QStringView(m_category).sliced(1))
-        && (m_tag.isEmpty() || (m_tag.size() == 1 ? torrent.tags.isEmpty() : torrent.tags.contains(QStringView(m_tag).sliced(1))))
-        && (m_tracker.isEmpty() || (m_tracker.startsWith(u'!') ? (torrent.trackerTrouble & QStringView(m_tracker).sliced(1).toInt()) != 0
-            : m_tracker.size() == 1 ? torrent.trackers.isEmpty() : torrent.trackers.contains(QStringView(m_tracker).sliced(1))))
+        && any(m_category, [&](const QStringView one) { return torrent.category == one.sliced(1); })
+        && any(m_tag, [&](const QStringView one) { return one.size() == 1 ? torrent.tags.isEmpty() : torrent.tags.contains(one.sliced(1)); })
+        && any(m_tracker, [&](const QStringView one)
+        {
+            return one.startsWith(u'!') ? (torrent.trackerTrouble & one.sliced(1).toInt()) != 0
+                : one.size() == 1 ? torrent.trackers.isEmpty() : torrent.trackers.contains(one.sliced(1));
+        })
         && std::ranges::all_of(m_words, [&](const QString &word) { return torrent.name.contains(word, Qt::CaseInsensitive); });
 }
 
@@ -465,7 +485,27 @@ QString TorrentModel::percent(const double progress)
     return QLocale().toString(std::floor(progress * 1000) / 10, 'f', progress >= 1 ? 0 : 1) + u'%';
 }
 
-QString TorrentModel::speed(const qint64 perSecond) { return perSecond > 0 ? tr("%1/s").arg(bytes(perSecond)) : QString(); }
+QString TorrentModel::speed(const qint64 perSecond) { return perSecond > 0 ? rate(perSecond) : QString(); }
+
+QString TorrentModel::rate(const qint64 perSecond)
+{
+    if (!s_bits)
+        return tr("%1/s").arg(bytes(perSecond));
+    const double kilo = double(perSecond) * 8 / 1000;
+    const auto text = [](const double value) { return QLocale().toString(value, 'f', 1); };
+    if (kilo < 999.95)
+        return tr("%1 kbit/s").arg(text(kilo));
+    return kilo < 999'950 ? tr("%1 Mbit/s").arg(text(kilo / 1000)) : tr("%1 Gbit/s").arg(text(kilo / 1'000'000));
+}
+
+void TorrentModel::setBits(const bool bits)
+{
+    if (bits == s_bits)
+        return;
+    s_bits = bits;
+    readAgain(0, int(m_rows.size()) - 1);
+    emit bitsChanged();
+}
 
 QString TorrentModel::stateName(const Torrent::State state)
 {

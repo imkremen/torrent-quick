@@ -41,6 +41,8 @@ public:
 
     /** Where the settings are. */
     QString folder() const { return m_folder; }
+    /** The same before there is an engine. */
+    static QString folderOf(const QString &profile, const QString &configuration);
 
     Feeds *feeds() const override { return m_feeds; }
     Finder *finder() const override { return m_finder; }

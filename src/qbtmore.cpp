@@ -81,7 +81,7 @@ QString QbtEngine::madeOf() const
 QVariantMap QbtEngine::connection() const
 {
     const auto *session = BitTorrent::Session::instance();
-    return {{u"state"_s, !session->isListening() ? 0 : session->status().hasIncomingConnections ? 2 : 1}, {u"nodes"_s, session->isDHTEnabled() ? session->status().dhtNodes : -1}};
+    return {{u"state"_s, !session->isListening() ? 0 : session->status().hasIncomingConnections ? 2 : 1}, {u"nodes"_s, session->isDHTEnabled() ? session->status().dhtNodes : -1}, {u"peers"_s, session->status().peersCount}};
 }
 
 void QbtEngine::finishWith(const QString &action)
