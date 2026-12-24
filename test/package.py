@@ -6,6 +6,7 @@ Everything stays on 127.0.0.1 and in the work folder. Parts: transfer, broken, e
 import sys, os, json, time, hashlib, random, shutil, subprocess, urllib.request, urllib.parse, socket, pathlib, configparser, traceback
 exe, work = os.path.abspath(sys.argv[1]), os.path.abspath(sys.argv[2]); parts = sys.argv[3:]
 W = os.name == 'nt'; bad = []; T0 = time.time()
+sys.stdout.reconfigure(encoding='utf8') # whatever the console thinks it can show
 def say(ok, what, more=''):
     print(f"{'ok  ' if ok else 'FAIL'} {time.time()-T0:5.1f} {what} {more}", flush=True)
     if not ok: bad.append(what)

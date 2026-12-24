@@ -2,8 +2,10 @@
 
 #include <QDateTime>
 #include <QBitArray>
+#include <QCoreApplication>
 #include <QDir>
 #include <QFuture>
+#include <QStandardPaths>
 #include <QSysInfo>
 #include <QTemporaryFile>
 #include <QUrl>
@@ -93,12 +95,33 @@ namespace
         }
         return State::Error;
     }
+
+    /** The engine ends the whole program without a word to the user when it cannot make its folders, so that is tried before. */
+    void makeFolders(const QString &profile, const QString &configuration)
+    {
+        QStringList folders;
+        if (!profile.isEmpty())
+        {
+            const QString own = profile + u'/' + QCoreApplication::applicationName() + (configuration.isEmpty() ? QString() : u'_' + configuration);
+            folders = {own + u"/cache"_s, own + u"/config"_s, own + u"/data"_s};
+        }
+        else if (configuration.isEmpty())
+        {
+            folders = {QStandardPaths::writableLocation(QStandardPaths::CacheLocation), QStandardPaths::writableLocation(QStandardPaths::AppLocalDataLocation)};
+        }
+        for (const QString &folder : std::as_const(folders))
+        {
+            if (!QDir().mkpath(folder))
+                throw std::runtime_error(QbtEngine::tr("Cannot write into the folder %1").arg(QDir::toNativeSeparators(folder)).toStdString());
+        }
+    }
 }
 
 QbtEngine::QbtEngine(const QString &profile, const QString &configuration, QObject *parent)
     : Engine(parent)
 {
     waitForThreadsOfLibtorrent();
+    makeFolders(profile, configuration);
     // The order is the one of qBittorrent's own Application.
     qRegisterMetaType<Log::Msg>("Log::Msg");
     qRegisterMetaType<Log::Peer>("Log::Peer");

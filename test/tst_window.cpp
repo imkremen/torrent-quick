@@ -1241,6 +1241,7 @@ private slots:
             QTRY_VERIFY(dialog->property("opened").toBool());
             QTest::qWait(60);
             const auto *body = qobject_cast<QQuickItem *>(dialog->property("contentItem").value<QObject *>());
+            QTRY_VERIFY(body->height() > 0); // a slow machine takes its time to put things in their places
             const QRectF place = body->mapRectToScene(QRectF(0, 0, body->width(), body->height()));
             if (!QRectF(0, 0, size.width(), size.height()).contains(place))
                 wrong.append(u"%1 is larger than the window: %2,%3 %4x%5"_s.arg(name).arg(place.x()).arg(place.y()).arg(place.width()).arg(place.height()));
